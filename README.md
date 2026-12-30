@@ -49,6 +49,60 @@ j.undo_all(&g)?;                  // byte-exact restore, digest-verified
 # Ok::<(), gguf_mmap::Error>(())
 ```
 
+## CLI: `gguf-inspect` (0.2.0)
+
+The crate ships a zero-dependency binary, `gguf-inspect`, with the fleet
+exit-code convention: **0 = ok, 1 = findings** (validation warnings, journal
+mismatch), **2 = usage/IO error**. Every subcommand takes `--json`, emitting
+the stable **`gguf-inspect/v1`** schema (single object; field set frozen at
+0.2.0, additive changes only thereafter — same contract as `weight-diff/v1`).
+Human mode prints a `# gguf-inspect v1` header plus grep-friendly `RESULT`
+lines. `box_label` in JSON comes from the `box-state` CLI when installed.
+
+```console
+$ gguf-inspect info model.gguf                    # header identity card
+RESULT version=3 arch=lfm2 name=LFM2 350M file_type=15 alignment=32 data_start=2383808 file_size=229309376 tensor_count=148 kv_count=34
+RESULT tensor_bytes_total=226925568 tensor_bytes_available=226925568
+RESULT header_sha256=5deb0b… partial=true bytes_hashed=1048576
+DTYPE q4_K code=12 tensors=82 bytes=139788288
+
+$ gguf-inspect info model.gguf --json | jq .header.tensor_count
+148
+
+$ gguf-inspect meta model.gguf                    # all metadata KVs
+$ gguf-inspect meta model.gguf tokenizer --json   # prefix filter; --full: no 1 KiB truncation
+KV general.architecture type=str(8) "lfm2"
+
+$ gguf-inspect tensors model.gguf --dtype q6_K    # directory table
+$ gguf-inspect tensors model.gguf --name blk.0 --sort-offset --json
+token_embd.weight   [1024, 65536]  q6_K  off=0  abs=2383808  bytes=55050240  end=57434048
+
+$ gguf-inspect verify model.gguf                  # validate() + streaming whole-file sha256
+$ gguf-inspect verify model.gguf --no-digest      # structure check only (fast)
+$ gguf-inspect verify model.gguf --deep --chunk-mib 16   # per-tensor sha256 manifest
+RESULT validate_ok=true warnings=0
+RESULT whole_file_sha256=… chunk_mib=8
+```
+
+`verify --deep` reads every tensor byte (~18 GB on a 30B file) and streams
+each digest as it completes (JSON-lines first in `--json` mode), so Ctrl-C
+leaves a valid prefix. `validate()` warnings surface as exit 1 with the
+warning in the JSON — never silently dropped.
+
+```console
+$ gguf-inspect patch-journal model.gguf.undo --file model.gguf --undo-preview --json
+# audits an undo journal: record count, backup presence + sha256(backup)==sha256_before,
+# Journal::verify interference check against the GGUF, and what undo_all would restore.
+# Exit 1 on any mismatch.
+RESULT records=1
+RESULT mismatched=0
+RESULT undo_preview would_restore=1
+
+$ gguf-inspect live model.gguf --pid $(pgrep llama-server)   # proc feature (default on)
+REGION 0x7f8a0c000000-0x7f8a1a000000 r--p file_offset=0
+RESULT tensor=token_embd.weight abs=2383808 addr=0x7f8a0c245f80
+```
+
 ## Dtype table provenance
 
 The block/type-size table in [`DType`] was **not** transcribed from docs: it was

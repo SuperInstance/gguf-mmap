@@ -70,6 +70,21 @@ fn parse_golden() {
 }
 
 #[test]
+fn read_bytes_bounded() {
+    let p = tmp("readbytes.gguf", &build_gguf());
+    let g = GgufFile::open(&p).unwrap();
+    assert_eq!(g.read_bytes(0, 4).unwrap(), b"GGUF".to_vec());
+    // tensor data through read_bytes matches the typed read
+    let a = g.tensor("a.weight").unwrap();
+    let raw = g.read_bytes(g.tensor_abs_offset(a), a.byte_len().unwrap() as usize).unwrap();
+    assert_eq!(raw, g.read_tensor_bytes(a).unwrap());
+    // bounds: len past EOF -> OutOfBounds
+    assert!(matches!(g.read_bytes(g.file_size() - 2, 10), Err(Error::OutOfBounds { .. })));
+    assert!(matches!(g.read_bytes(g.file_size() + 1, 0), Err(Error::OutOfBounds { .. })));
+    std::fs::remove_file(&p).ok();
+}
+
+#[test]
 fn error_cases() {
     let p = tmp("badmagic", b"XXXXrest-of-file-padding-padding!!");
     assert!(matches!(GgufFile::open(&p), Err(Error::BadMagic(_))));

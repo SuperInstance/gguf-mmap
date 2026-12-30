@@ -38,7 +38,7 @@ impl Sha256 {
     pub fn update(mut self, data: &[u8]) -> Self {
         self.total += data.len() as u64;
         self.buf.extend_from_slice(data);
-        let mut off = 0usize;
+        let off = 0usize;
         while self.buf.len() - off >= 64 {
             let chunk: Vec<u8> = self.buf.drain(off..off + 64).collect();
             self.compress(&chunk);

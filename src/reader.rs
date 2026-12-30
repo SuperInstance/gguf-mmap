@@ -320,6 +320,28 @@ impl GgufFile {
         Ok(buf)
     }
 
+    /// Read `len` raw bytes at absolute file offset `abs_offset`.
+    ///
+    /// Public bounded wrapper over the internal `read_at` (used by
+    /// `read_tensor_chunk`/`validate`). Bounds-checked against [`file_size`]:
+    /// returns [`Error::OutOfBounds`] when the range would exceed it. Built
+    /// for whole-file streaming digests and journal-offset peeks.
+    ///
+    /// [`file_size`]: GgufFile::file_size
+    pub fn read_bytes(&self, abs_offset: u64, len: usize) -> Result<Vec<u8>> {
+        let have = self.file_size.saturating_sub(abs_offset);
+        if abs_offset > self.file_size || len as u64 > have {
+            return Err(Error::OutOfBounds {
+                tensor: format!("@{abs_offset}"),
+                need: len as u64,
+                have,
+            });
+        }
+        let mut buf = vec![0u8; len];
+        self.read_at(abs_offset, &mut buf)?;
+        Ok(buf)
+    }
+
     /// Read an F32 tensor as `Vec<f32>`.
     pub fn read_tensor_f32(&self, t: &TensorInfo) -> Result<Vec<f32>> {
         if t.dtype != DType::F32 {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 — 2026-12-30
+
+- New binary **`gguf-inspect`**: `info`, `meta`, `tensors`, `verify`
+  (`--deep` per-tensor sha256 manifest, `--no-digest`, `--chunk-mib`),
+  `patch-journal` (backup-digest audit, `--file` interference check,
+  `--undo-preview`) and `live` (proc mappings). Human output with `RESULT`
+  lines plus `--json` emitting the stable `gguf-inspect/v1` schema; fleet
+  exit codes (0 ok / 1 findings / 2 error). Zero new dependencies.
+- `GgufFile::read_bytes`: public bounds-checked read at an absolute file
+  offset (whole-file streaming digests, journal-offset peeks).
+- `Value::to_json`: schema-safe hand-rolled JSON rendering of all 13
+  metadata value types (arrays recurse; non-finite floats → `null`).
+- Fixed an `unused_mut` warning in `Sha256::update`.
+
 ## 0.1.1 — 2026-12-30
 
 - `GgufFile::read_tensor_chunk`: bounded streaming reads into a tensor's data,

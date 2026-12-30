@@ -1,6 +1,6 @@
 [package]
 name = "gguf-mmap"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.74"
 license = "MIT OR Apache-2.0"
@@ -8,7 +8,7 @@ description = "Zero-dependency GGUF reader, witnessed in-place tensor patcher wi
 repository = "https://github.com/SuperInstance/gguf-mmap"
 documentation = "https://docs.rs/gguf-mmap"
 readme = "README.md"
-keywords = ["gguf", "llama", "ggml", "mmap", "interpretability"]
+keywords = ["gguf", "llama", "ggml", "mmap", "cli"]
 categories = ["data-structures", "filesystem", "science"]
 exclude = ["tests/fixtures/**"]
 
