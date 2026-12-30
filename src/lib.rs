@@ -84,6 +84,6 @@ pub mod proc;
 pub use dtype::DType;
 pub use patch::{Journal, PatchRecord};
 pub use reader::{bf16_to_f32, f16_to_f32, f32_to_f16, Error, GgufFile, Result, MAX_ARRAY_DEPTH, MAX_DIMS};
-pub use sha256::{sha256, sha256_hex};
+pub use sha256::{sha256, sha256_hex, Sha256};
 pub use tensor::TensorInfo;
 pub use value::Value;
