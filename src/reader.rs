@@ -299,6 +299,27 @@ impl GgufFile {
         Ok(buf)
     }
 
+    /// Read a chunk of a tensor's raw bytes: `len` bytes starting
+    /// `offset_in_tensor` bytes into the tensor data.
+    ///
+    /// Enables streaming comparison/analysis of tensors far larger than RAM
+    /// (a 30B-model embedding tensor is multiple GB). Bounds are checked
+    /// against the tensor's own extent and the file size.
+    pub fn read_tensor_chunk(&self, t: &TensorInfo, offset_in_tensor: u64, len: usize) -> Result<Vec<u8>> {
+        let tlen = t.byte_len().ok_or(Error::DTypeUnknown(t.dtype.code))?;
+        if offset_in_tensor.saturating_add(len as u64) > tlen {
+            return Err(Error::OutOfBounds {
+                tensor: t.name.clone(),
+                need: offset_in_tensor + len as u64,
+                have: tlen,
+            });
+        }
+        let abs = self.tensor_abs_offset(t) + offset_in_tensor;
+        let mut buf = vec![0u8; len];
+        self.read_at(abs, &mut buf)?;
+        Ok(buf)
+    }
+
     /// Read an F32 tensor as `Vec<f32>`.
     pub fn read_tensor_f32(&self, t: &TensorInfo) -> Result<Vec<f32>> {
         if t.dtype != DType::F32 {

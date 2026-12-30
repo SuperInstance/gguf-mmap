@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-30
+
+- `GgufFile::read_tensor_chunk`: bounded streaming reads into a tensor's data,
+  so multi-GB tensors can be compared/analyzed without materializing them
+  (built for the `weight-diff` crate).
+
 ## 0.1.0 — 2026-12-30
 
 First release.
