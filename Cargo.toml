@@ -1,0 +1,21 @@
+[package]
+name = "gguf-mmap"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "MIT OR Apache-2.0"
+description = "Zero-dependency GGUF reader, witnessed in-place tensor patcher with undo journal, and /proc/pid/mem live-edit locator for running llama.cpp processes"
+repository = "https://github.com/SuperInstance/gguf-mmap"
+documentation = "https://docs.rs/gguf-mmap"
+readme = "README.md"
+keywords = ["gguf", "llama", "ggml", "mmap", "interpretability"]
+categories = ["data-structures", "filesystem", "science"]
+exclude = ["tests/fixtures/**"]
+
+[features]
+default = ["proc"]
+# /proc/pid/maps + /proc/pid/mem live-edit locator (Linux only; compiles to stubs elsewhere)
+proc = []
+
+[profile.release]
+opt-level = 2

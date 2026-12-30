@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 — 2026-12-30
+
+First release.
+
+- Streaming GGUF v2/v3 reader: header, all 13 metadata value types with nested
+  arrays (correct bare-element encoding), tensor directory, alignment handling,
+  big-endian detection, sanity caps on every length field.
+- Typed tensor reads: raw bytes, `f32`, `f16`→`f32`, `bf16`→`f32`; exhaustive
+  f16↔f32 round-trip test over all 65 536 codes.
+- Dtype size table for all 44 current `ggml_type` codes, extracted by compiling
+  llama.cpp's own `static_assert` size formulas (includes `mxfp4`, `nvfp4`,
+  `q1_0`, `q2_0`); unknown codes degrade gracefully.
+- Witnessed in-place patching: SHA-256 before/after, byte backups, JSON-lines
+  undo journal, digest-verified `undo_all`, tamper-detecting `verify`.
+- Linux live editing: `/proc/<pid>/maps` GGUF region discovery, file-offset →
+  virtual-address translation, `/proc/<pid>/mem` read/write, journaled
+  `live_patch` with read-back verification.
+- 15 tests + integration fixtures against real 8.2 GB BF16 and 30B-A3B Q4_K_M
+  models (fixtures skip when absent).
