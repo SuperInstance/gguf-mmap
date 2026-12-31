@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.1 — 2026-12-30
+
+- New binary **`gguf-demo`**: the witnessed patch→diff→undo→tamper-detect demo
+  CLI over the existing journal API — `patch` (`--tensor` + exactly one of
+  `--scale F` / `--bytes HEX` / `--flip-bits N`, `--workdir` copy or
+  `--in-place`), `diff` (per-tensor byte-delta summary, zero deps), `undo`
+  (digest-verified restore that refuses with exit 1 on any interference),
+  `tamper-test` (pokes one byte outside the journaled ranges and proves the
+  alarm fires, then self-cleans to baseline) and `script` (full unattended
+  witnessed cycle ending in `SCRIPT PASS`). Human `RESULT` lines plus `--json`
+  emitting the stable `gguf-demo/v1` schema; fleet exit codes
+  (0 ok / 1 findings-detected / 2 error). Adds a bin-local whole-file witness
+  sidecar `<journal>.witness` (SHA-256 of the full file before/after each
+  patch; hashed via the system `sha256sum` when available, streaming
+  `Sha256` fallback otherwise) so edits *outside* journaled ranges are
+  detected too — library API unchanged, zero new dependencies. Also exposed
+  as `examples/gguf-demo.rs`.
+
 ## 0.2.0 — 2026-12-30
 
 - New binary **`gguf-inspect`**: `info`, `meta`, `tensors`, `verify`

@@ -103,6 +103,39 @@ REGION 0x7f8a0c000000-0x7f8a1a000000 r--p file_offset=0
 RESULT tensor=token_embd.weight abs=2383808 addr=0x7f8a0c245f80
 ```
 
+## CLI: `gguf-demo` (0.2.1)
+
+`gguf-demo` is the witnessed **patch → diff → undo → tamper-detect** demo tool
+built on the journal API. Same fleet exit-code convention (0 ok / 1 findings /
+2 error) and `--json` → stable **`gguf-demo/v1`** schema.
+
+On top of the library's per-record digests, the bin writes a sidecar
+`<journal>.witness` holding the *whole-file* SHA-256 before/after each patch,
+so interference **outside** the journaled byte ranges is detected too — that
+is what makes `undo` refuse and `tamper-test` fire.
+
+```console
+$ gguf-demo script model.gguf --workdir /dev/shm/demo      # full unattended cycle
+STEP baseline sha256=… tensor=token_embd_norm.weight
+STEP patched sha256=…
+STEP journal-verify clean (records match sha256_after, sidecar matches)
+RESULT verdict=DIFFERS
+IDENTICAL post-undo sha256 … == baseline
+POKED abs_offset=… byte 0x00 -> 0xa5 (outside every journal record, witnessed whole-file)
+TAMPER_DETECTED whole-file sha256 … != witnessed … (edit OUTSIDE the journal)
+SCRIPT PASS: patch -> witness -> diff -> undo -> IDENTICAL -> tamper-detected
+
+$ gguf-demo patch copy.gguf --tensor blk.0.ffn_gate_inp.weight --scale 2.0 --workdir DIR
+$ gguf-demo patch copy.gguf --tensor a.weight --bytes 01ff803f --in-place --journal J
+$ gguf-demo patch copy.gguf --tensor a.weight --flip-bits 8 --in-place --journal J
+$ gguf-demo diff pristine.gguf patched.gguf        # per-tensor byte-delta, exit 1 = differs
+$ gguf-demo undo patched.gguf --journal J          # refuses (exit 1) on any interference
+$ gguf-demo tamper-test patched.gguf --journal J   # pokes outside records, proves exit 1, self-cleans
+```
+
+`--json` on every subcommand emits one `gguf-demo/v1` object (`script --json`
+keeps step noise on stderr so the object is jq-clean for quilt ingest).
+
 ## Dtype table provenance
 
 The block/type-size table in [`DType`] was **not** transcribed from docs: it was
