@@ -54,11 +54,26 @@
 //! kernel applies them to the very pages the inference engine sees. Patches made this way
 //! are journaled exactly like file patches ([`proc::live_patch`]).
 //!
+//! ## Writing / fixture generation
+//!
+//! [`crate::writer::write_gguf`] writes a complete synthetic GGUF (metadata +
+//! tensors with data) through the same value encoder the reader decodes — the
+//! family's fixture writer for exact-expectation tests.
+//!
+//! ## Repack (container rewrite)
+//!
+//! [`GgufFile::repack`] rewrites the container — tensor removals, tensor-data
+//! replacement, metadata updates/removals, uniqueness-checked renames — into a
+//! new valid GGUF with aligned offsets and a sha256 manifest
+//! ([`RepackReport`], `gguf-repack/v1`). Every repack ends with a mandatory
+//! **reopen-validate gate**: the output is reopened, the tensor table compared,
+//! extents checked, and N tensors spot-digested. No success without the gate.
+//!
 //! ## Scope and honesty
 //!
-//! * Metadata is parsed fully (all 13 GGUF value types, nested arrays). Metadata *rewriting*
-//!   is out of scope for v0.1 (variable-length KV section; would require a file rewrite);
-//!   tensor *data* patching is in scope and is the part live editing needs.
+//! * Metadata is parsed fully (all 13 GGUF value types, nested arrays). Metadata and
+//!   tensor-table *rewriting* go through [`GgufFile::repack`] (new file, validated);
+//!   tensor *data* patching in place is the part live editing needs.
 //! * [`DType`] carries a block-size table mirroring `ggml.h`. Types absent from the table
 //!   parse as [`DType::Unknown`] — the header and tensor directory still read; only
 //!   `byte_len()` of that tensor errors. Readers should extend the table as ggml adds types.
@@ -74,9 +89,11 @@
 mod dtype;
 mod patch;
 mod reader;
+mod repack;
 mod sha256;
 mod tensor;
 mod value;
+pub mod writer;
 
 #[cfg(feature = "proc")]
 pub mod proc;
@@ -84,6 +101,8 @@ pub mod proc;
 pub use dtype::DType;
 pub use patch::{Journal, PatchRecord};
 pub use reader::{bf16_to_f32, f16_to_f32, f32_to_f16, Error, GgufFile, Result, MAX_ARRAY_DEPTH, MAX_DIMS};
+pub use repack::{RepackEdits, RepackError, RepackOptions, RepackReport, RepackResult, RepackTensorDigest, TensorSource};
 pub use sha256::{sha256, sha256_hex, Sha256};
 pub use tensor::TensorInfo;
 pub use value::Value;
+pub use writer::{encode_value, write_gguf, GgufSpec, SpecTensor};

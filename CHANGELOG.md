@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+The **writer milestone**: the repack primitive the model-surgery lane
+(expert-forge, prune/glue/extract) was blocked on, shipped **inside the reader
+crate on purpose** — writer/reader invariant divergence is a silent-corruption
+class, so the code that writes containers must be the code that reads them.
+
+- New module `repack`: **`GgufFile::repack(output, &RepackEdits)` →
+  `RepackReport`** — tensor removals, tensor-data replacement (raw bytes or
+  stream-copy from another open GGUF's tensor), metadata set/add/remove, and
+  uniqueness-checked renames (container-level rename is trivially safe; renaming
+  a tensor llama.cpp recognizes by name is the caller's semantic call). Output
+  is a valid GGUF (same version as input): tensor table rewritten, offsets
+  re-laid at `general.alignment` (**metadata-driven, default 32** — the same
+  constant the reader validates, honored end-to-end), metadata kept
+  (`*.expert_count`-shaped keys cross-checked against packed-3D
+  `ffn_*_exps.weight` dim-2 and router `ffn_gate_inp` dims — a contradiction
+  **aborts**, never ships an inconsistent model). `RepackReport`
+  (`gguf-repack/v1` JSON) carries whole-output sha256 + per-tensor digests
+  captured streaming during the write.
+- **Reopen-validate gate on every repack**: output written to
+  `<output>.part`, reopened with `GgufFile`, tensor table compared entry-by-entry,
+  all extents re-checked via `validate()`, N tensors (default 3, deterministic
+  pseudo-random selection seeded from the output digest, `RepackOptions
+  { spot_digests }`, `usize::MAX` = all) re-digested against the report. Only
+  then renamed to the final path. **No repack API returns success without
+  passing this gate**; failures surface as `RepackError::Verification` with the
+  verified=false report attached and no output file left behind.
+- New public module `writer`: **`write_gguf(&GgufSpec)`** — the family's
+  **fixture writer** (moe-scan hand-rolled GGUF bytes until now): synthetic
+  files with exact metadata/tensor control through the same encoder the reader
+  decodes; validated before writing (dupes, size-vs-dims, unknown dtypes,
+  heterogeneous arrays). Also `encode_value` for raw KV encoding.
+- New binary **`gguf-repack`**: thin container face (`--remove`, `--rename`,
+  `--from SRC.gguf:TENSOR` / `--replace-name`, `--set-meta`, `--del-meta`,
+  `--spot-digests`, `--json`); fleet exit codes (0 ok+verified / 1 gate-failed /
+  2 error). Surgery *verbs* (extract/prune/glue policies) stay in the
+  consumer crate; this is the primitive.
+- `GgufFile::path()` accessor (open paths only; `from_file` → `None`) —
+  moe-scan gap list.
+- `DType::MXFP4` (code 39), `DType::NVFP4` (40), `DType::Q8_0` (8) consts —
+  codes verified against the compiled-from-`ggml-common.h` size table; Q6_K
+  (14) already existed. moe-scan gap list.
+- **`gguf-inspect --no-banner`**: suppresses the device-local
+  `# cmd=… path=…` banner lines (text) and nulls `path`/`box_label` (JSON), so
+  the same file inspected from two paths or two devices compares
+  **byte-identical** — closes cert-lane friction item 5 (deferred from 0.2.2).
+- `Sha256::update` rewritten to block-buffer semantics: previous Vec-drain
+  implementation was quadratic in call size; streaming digests of multi-GB
+  tensor chunks (repack, verify --deep) are now linear-time. Same API; known-
+  answer + incremental-equivalence tests pass unchanged.
+- Tests: 10 new synthetic (round-trip, remove, replace-bytes/FromTensor with
+  exactly-one-digest-change check, metadata update + expert_count
+  contradiction negative, rename + collision, 32-B alignment with odd tensor +
+  custom alignment 16, `--no-banner` cross-path byte-equality, writer input
+  validation, report JSON shape, dtype consts/path accessor) and 1 real-file
+  (LFM2-350M 219 MB corpus file: remove-one-tensor repack → gate-verified,
+  kept-tensor digests equal input, whole-file sha re-checked; llama.cpp smoke:
+  replace-repacked file loads and generates, exit 0; remove-repacked file is
+  rejected by llama.cpp with `check_tensor_dims: tensor … not found` — correct
+  behavior, required tensor gone). Zero new dependencies.
+
 ## 0.2.1 — 2026-12-30
 
 - New binary **`gguf-demo`**: the witnessed patch→diff→undo→tamper-detect demo

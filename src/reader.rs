@@ -66,6 +66,20 @@ pub enum Error {
         /// Digest actually found.
         got: String,
     },
+    /// A metadata array mixes wire types; GGUF arrays are homogeneous, so the
+    /// writer refuses to encode one.
+    HeterogeneousArray,
+    /// A metadata key or tensor name appears twice (writer/repack input).
+    DuplicateKey(String),
+    /// A tensor's supplied data length does not match its dims/dtype.
+    BadTensorData {
+        /// Offending tensor name.
+        tensor: String,
+        /// Bytes required by dims x dtype.
+        need: u64,
+        /// Bytes actually supplied.
+        have: u64,
+    },
 }
 
 /// Deepest array nesting accepted inside metadata values.
@@ -106,6 +120,11 @@ impl std::fmt::Display for Error {
             Error::PatchVerify { offset, want, got } => {
                 write!(f, "patch verify failed at file offset {offset}: journal says {want}, file is {got}")
             }
+            Error::HeterogeneousArray => write!(f, "cannot encode a heterogeneous GGUF array (wire format requires one element type)"),
+            Error::DuplicateKey(k) => write!(f, "duplicate key/name {k}"),
+            Error::BadTensorData { tensor, need, have } => {
+                write!(f, "tensor {tensor}: data is {have} bytes but dims/dtype require {need}")
+            }
         }
     }
 }
@@ -132,6 +151,7 @@ impl From<std::io::Error> for Error {
 /// a specific tensor, so opening a 100 GB file costs one pass over the header.
 pub struct GgufFile {
     file: File,
+    path: Option<std::path::PathBuf>,
     version: u32,
     alignment: u64,
     data_start: u64,
@@ -145,15 +165,21 @@ impl GgufFile {
     /// Open and parse `path` (read-only handle; patching will fail with an I/O
     /// error — use [`GgufFile::open_rw`] when you intend to patch).
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let file = File::open(path)?;
-        Self::from_file(file)
+        let p = path.as_ref().to_path_buf();
+        let file = File::open(&p)?;
+        let mut g = Self::from_file(file)?;
+        g.path = Some(p);
+        Ok(g)
     }
 
     /// Open and parse `path` with a read-write handle, as required by
     /// [`crate::Journal::patch`] and [`crate::proc::live_patch`].
     pub fn open_rw<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
-        Self::from_file(file)
+        let p = path.as_ref().to_path_buf();
+        let file = std::fs::OpenOptions::new().read(true).write(true).open(&p)?;
+        let mut g = Self::from_file(file)?;
+        g.path = Some(p);
+        Ok(g)
     }
 
     /// Parse an already-open file (takes ownership; the file is rewound first).
@@ -229,7 +255,13 @@ impl GgufFile {
         let pos = r.stream_position()?;
         let data_start = (pos + alignment - 1) / alignment * alignment;
         let file = r.into_inner();
-        Ok(GgufFile { file, version, alignment, data_start, file_size, metadata, meta_index, tensors })
+        Ok(GgufFile { file, path: None, version, alignment, data_start, file_size, metadata, meta_index, tensors })
+    }
+
+    /// The filesystem path this file was opened from, when it was opened via
+    /// [`GgufFile::open`] / [`GgufFile::open_rw`] (`None` for [`GgufFile::from_file`]).
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
 
     /// Format version (2 or 3).

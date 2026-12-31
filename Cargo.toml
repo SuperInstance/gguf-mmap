@@ -1,14 +1,14 @@
 [package]
 name = "gguf-mmap"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.74"
 license = "MIT OR Apache-2.0"
-description = "Zero-dependency GGUF reader, witnessed in-place tensor patcher with undo journal, and /proc/pid/mem live-edit locator for running llama.cpp processes"
+description = "Zero-dependency GGUF reader + validated repack writer, witnessed in-place tensor patcher with undo journal, and /proc/pid/mem live-edit locator for running llama.cpp processes"
 repository = "https://github.com/SuperInstance/gguf-mmap"
 documentation = "https://docs.rs/gguf-mmap"
 readme = "README.md"
-keywords = ["gguf", "llama", "ggml", "mmap", "cli"]
+keywords = ["gguf", "llama", "ggml", "mmap", "cli", "repack", "model-surgery"]
 categories = ["data-structures", "filesystem", "science"]
 exclude = ["tests/fixtures/**"]
 

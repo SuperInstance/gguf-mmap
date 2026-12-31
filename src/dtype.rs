@@ -76,6 +76,12 @@ impl DType {
     pub const Q4_K: DType = DType { code: 12 };
     /// q6_K.
     pub const Q6_K: DType = DType { code: 14 };
+    /// mxfp4 (E8M0-scaled 4-bit, gpt-oss family).
+    pub const MXFP4: DType = DType { code: 39 };
+    /// nvfp4.
+    pub const NVFP4: DType = DType { code: 40 };
+    /// q8_0.
+    pub const Q8_0: DType = DType { code: 8 };
 
     /// `true` when block/type sizes are known for this code.
     pub fn is_known(self) -> bool {
@@ -130,6 +136,10 @@ mod tests {
         assert_eq!(DType::new(29).byte_len(256), Some(56)); // iq1_m
         assert_eq!(DType::new(40).byte_len(64), Some(36)); // nvfp4: 4 UE4M3 + 32 nibbles
         assert_eq!(DType::new(39).byte_len(32), Some(17)); // mxfp4
+        assert_eq!(DType::MXFP4.code, 39);
+        assert_eq!(DType::NVFP4.code, 40);
+        assert_eq!(DType::Q8_0.code, 8);
+        assert_eq!(DType::Q6_K.code, 14);
         assert_eq!(DType::Q4_K.byte_len(256), Some(144));
         assert_eq!(DType::Q6_K.byte_len(512), Some(420)); // 2 blocks
         assert_eq!(DType::BF16.byte_len(7), Some(14));

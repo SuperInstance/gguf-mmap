@@ -14,7 +14,12 @@ gives you:
    after, keeps a backup of the original bytes, and appends a JSON-lines record.
    `undo_all()` restores byte-exactly and verifies each restore by digest;
    `verify()` detects outside interference. Weight-space edits with a paper trail.
-3. **Live editing (Linux)** — `proc::find_mapped_gguf(pid)` parses
+3. **Validated repack writer (0.3.0)** — `GgufFile::repack` rewrites the
+   container (tensor removals/replacements, metadata updates, renames) with
+   aligned offsets, expert-count consistency checks, a sha256 manifest, and a
+   mandatory reopen-validate gate. Plus `writer::write_gguf`: the fixture
+   writer for synthetic GGUFs.
+4. **Live editing (Linux)** — `proc::find_mapped_gguf(pid)` parses
    `/proc/<pid>/maps` for GGUF-backed mappings, `proc::live_addr` converts a
    tensor's file offset to the virtual address a running `llama-server` is
    actually reading, and `proc::live_patch` writes through `/proc/<pid>/mem` —
@@ -48,6 +53,49 @@ assert_eq!(j.verify(&g)?, 0);     // file matches the journal
 j.undo_all(&g)?;                  // byte-exact restore, digest-verified
 # Ok::<(), gguf_mmap::Error>(())
 ```
+
+## Repack (0.3.0): the writer primitive
+
+Structural model surgery — extract an expert layer set, prune cold experts,
+glue a tuned block back — all reduce to one primitive: **rewrite the container**
+(tensor table, moved data, updated metadata) into a new valid GGUF. It ships
+*inside this crate* because the writer must reproduce the reader's exact
+invariants (alignment from `general.alignment`, default 32; the dtype size
+table; the 13 KV types) — a sibling writer would silently diverge.
+
+```rust
+use gguf_mmap::{GgufFile, RepackEdits};
+
+let g = GgufFile::open("model.gguf")?;
+let mut edits = RepackEdits::default();
+edits.remove_tensors.push("blk.0.attn_norm.weight".into()); // drop a tensor
+// edits.replace_tensors: raw bytes or TensorSource::FromTensor{..} stream-copy
+// edits.set_metadata:    expert_count/router-dim updates are first-class —
+//                        and if they contradict the final tensor table, the
+//                        repack ERRORS instead of shipping an inconsistent model
+let report = g.repack("model_pruned.gguf", &edits)?;
+assert!(report.verified); // mandatory reopen-validate gate: table re-parsed,
+                          // extents checked, spot tensors re-digested vs report
+println!("{}", report.to_json()); // gguf-repack/v1: output sha256 + per-tensor digests
+# Ok::<(), gguf_mmap::RepackError>(())
+```
+
+The output is staged as `<output>.part` and only renamed once the gate passes;
+there is no API path that reports success on an unvalidated file. For tests,
+`gguf_mmap::writer::write_gguf(&GgufSpec{..})` builds synthetic GGUFs through
+the same encoder — the family's fixture writer.
+
+## CLI: `gguf-repack` (0.3.0)
+
+```console
+$ gguf-repack IN.gguf OUT.gguf --remove blk.2.attn_k_norm.weight \
+      --set-meta general.name=repacked --spot-digests 3 --json
+RESULT status=ok verified=true tensors=147 … sha256=…
+```
+
+Exit codes: 0 = repacked + verified, 1 = reopen-validate gate failed (no output
+file), 2 = usage/IO/edit error. Expert-level verbs (extract/prune/glue) live in
+the `expert-forge` consumer crate; this bin is the container face.
 
 ## CLI: `gguf-inspect` (0.2.0)
 

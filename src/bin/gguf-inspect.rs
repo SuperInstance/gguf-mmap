@@ -8,10 +8,21 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Set from `--no-banner` in main(): suppresses the device-local banner lines
+/// (text mode) and nulls `path`/`box_label` (JSON mode), so the same file
+/// inspected from two paths/devices compares byte-identical. Caveat:
+/// `patch-journal` UNDO/record lines still carry journal-derived backup paths.
+static NO_BANNER: AtomicBool = AtomicBool::new(false);
+
+fn nb() -> bool {
+    NO_BANNER.load(Ordering::Relaxed)
+}
 
 use gguf_mmap::{sha256_hex, GgufFile, Journal, PatchRecord, Sha256, TensorInfo, Value};
 
-const HELP: &str = "gguf-inspect SUBCOMMAND [args] [options]\n\n  info    FILE [--json]                       header identity card + dtype histogram\n  meta    FILE [KEY-PREFIX...] [--json] [--full]   metadata KV dump (all 13 types)\n  tensors FILE [--dtype NAME] [--name SUBSTR] [--sort-offset] [--json]\n  verify  FILE [--deep] [--no-digest] [--chunk-mib N] [--json]\n          integrity: validate() + streaming whole-file sha256; --deep adds a\n          per-tensor sha256 manifest (reads tensor data; streamed incrementally)\n  patch-journal JOURNAL [--file GGUF] [--undo-preview] [--json]\n          audit an undo journal: records, backup digests, file interference\n  live    FILE --pid N [--json]               /proc mappings of a running process\n  help | --version\n\nOptions: --json emits schema gguf-inspect/v1 (single object; --deep verify\nstreams JSON-lines records first so partial output stays a valid prefix).\n\nExit codes: 0 = ok, 1 = findings (warnings / journal mismatch), 2 = error.\n";
+const HELP: &str = "gguf-inspect SUBCOMMAND [args] [options]\n\n  info    FILE [--json]                       header identity card + dtype histogram\n  meta    FILE [KEY-PREFIX...] [--json] [--full]   metadata KV dump (all 13 types)\n  tensors FILE [--dtype NAME] [--name SUBSTR] [--sort-offset] [--json]\n  verify  FILE [--deep] [--no-digest] [--chunk-mib N] [--json]\n          integrity: validate() + streaming whole-file sha256; --deep adds a\n          per-tensor sha256 manifest (reads tensor data; streamed incrementally)\n  patch-journal JOURNAL [--file GGUF] [--undo-preview] [--json]\n          audit an undo journal: records, backup digests, file interference\n  live    FILE --pid N [--json]               /proc mappings of a running process\n  help | --version\n\nOptions: --json emits schema gguf-inspect/v1 (single object; --deep verify\nstreams JSON-lines records first so partial output stays a valid prefix).\n--no-banner suppresses the device-local \"# cmd=... path=...\" banner lines\n(text) and nulls path/box_label (JSON), so the same file inspected from two\npaths or two devices compares byte-identical (cross-device certifying).\n\nExit codes: 0 = ok, 1 = findings (warnings / journal mismatch), 2 = error.\n";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -19,6 +30,7 @@ fn main() -> ExitCode {
         println!("gguf-inspect {} (gguf-mmap {})", env!("CARGO_PKG_VERSION"), env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    NO_BANNER.store(args.iter().any(|a| a == "--no-banner"), Ordering::Relaxed);
     let cmd = args.first().map(|s| s.as_str()).unwrap_or("help");
     let rest: Vec<&str> = args.iter().skip(1).map(|s| s.as_str()).collect();
     let out = match cmd {
@@ -129,10 +141,13 @@ fn box_label_json() -> String {
 }
 
 fn envelope(cmd: &str, path: Option<&str>, body: &str, exit: u8) -> String {
+    let (p, bl) = if nb() {
+        ("null".to_string(), "null".to_string())
+    } else {
+        (opt_str(path), box_label_json())
+    };
     format!(
-        "{{\"schema\":\"gguf-inspect/v1\",\"cmd\":\"{cmd}\",\"path\":{},\"box_label\":{},{body},\"exit\":{exit}}}",
-        opt_str(path),
-        box_label_json()
+        "{{\"schema\":\"gguf-inspect/v1\",\"cmd\":\"{cmd}\",\"path\":{p},\"box_label\":{bl},{body},\"exit\":{exit}}}"
     )
 }
 
@@ -192,8 +207,10 @@ fn cmd_info(args: &[&str]) -> Result<u8, String> {
         );
         println!("{}", envelope("info", Some(path), &body, 0));
     } else {
-        println!("# gguf-inspect v1");
-        println!("# cmd=info path={path}");
+        if !nb() {
+            println!("# gguf-inspect v1");
+            println!("# cmd=info path={path}");
+        }
         println!(
             "RESULT version={} arch={} name={} file_type={} alignment={} data_start={} file_size={} tensor_count={} kv_count={}",
             g.version(),
@@ -247,8 +264,10 @@ fn cmd_meta(args: &[&str]) -> Result<u8, String> {
         let body = format!("\"kv_count\":{},\"metadata\":[{}]", kvs.len(), items.join(","));
         println!("{}", envelope("meta", Some(path), &body, 0));
     } else {
-        println!("# gguf-inspect v1");
-        println!("# cmd=meta path={path} matched={}", kvs.len());
+        if !nb() {
+            println!("# gguf-inspect v1");
+            println!("# cmd=meta path={path} matched={}", kvs.len());
+        }
         for (k, v) in &kvs {
             let s = v.to_string();
             let s = if !full && s.chars().count() > 1024 {
@@ -307,8 +326,10 @@ fn cmd_tensors(args: &[&str]) -> Result<u8, String> {
         let body = format!("\"matched\":{},\"tensors\":[{}]", ts.len(), items.join(","));
         println!("{}", envelope("tensors", Some(path), &body, 0));
     } else {
-        println!("# gguf-inspect v1");
-        println!("# cmd=tensors path={path} matched={}", ts.len());
+        if !nb() {
+            println!("# gguf-inspect v1");
+            println!("# cmd=tensors path={path} matched={}", ts.len());
+        }
         for t in &ts {
             let abs = g.tensor_abs_offset(t);
             let (bytes, end) = match t.byte_len() {
@@ -399,8 +420,10 @@ fn cmd_verify(args: &[&str]) -> Result<u8, String> {
         }
         println!("{}", envelope("verify", Some(path), &body, exit));
     } else {
-        println!("# gguf-inspect v1");
-        println!("# cmd=verify path={path}");
+        if !nb() {
+            println!("# gguf-inspect v1");
+            println!("# cmd=verify path={path}");
+        }
         println!("RESULT validate_ok={} warnings={}", warnings.is_empty(), warnings.len());
         for w in &warnings {
             println!("WARN {w}");
@@ -492,8 +515,10 @@ fn cmd_patch_journal(args: &[&str]) -> Result<u8, String> {
         );
         println!("{}", envelope("patch-journal", Some(pos[0]), &body, exit));
     } else {
-        println!("# gguf-inspect v1");
-        println!("# cmd=patch-journal path={}", pos[0]);
+        if !nb() {
+            println!("# gguf-inspect v1");
+            println!("# cmd=patch-journal path={}", pos[0]);
+        }
         println!("RESULT records={}", recs.len());
         for (i, r) in recs.iter().enumerate() {
             println!(
@@ -555,8 +580,10 @@ fn cmd_live(args: &[&str]) -> Result<u8, String> {
         let body = format!("\"live\":{{\"pid\":{pid},\"regions\":[{}],\"tensor_addrs\":[{}]}}", rj.join(","), tj.join(","));
         println!("{}", envelope("live", Some(pos[0]), &body, 0));
     } else {
-        println!("# gguf-inspect v1");
-        println!("# cmd=live path={} pid={pid} regions={}", pos[0], regions.len());
+        if !nb() {
+            println!("# gguf-inspect v1");
+            println!("# cmd=live path={} pid={pid} regions={}", pos[0], regions.len());
+        }
         for r in &regions {
             println!("REGION {:#x}-{:#x} {} file_offset={}", r.start, r.end, r.perms, r.file_offset);
         }

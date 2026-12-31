@@ -9,7 +9,8 @@
 #[derive(Clone)]
 pub struct Sha256 {
     h: [u32; 8],
-    buf: Vec<u8>,
+    buf: [u8; 64],
+    buflen: usize,
     total: u64,
 }
 
@@ -29,19 +30,35 @@ impl Sha256 {
     pub fn new() -> Sha256 {
         Sha256 {
             h: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19],
-            buf: Vec::new(),
+            buf: [0u8; 64],
+            buflen: 0,
             total: 0,
         }
     }
 
-    /// Feed more data.
+    /// Feed more data (linear: full blocks compress directly from `data`).
     pub fn update(mut self, data: &[u8]) -> Self {
         self.total += data.len() as u64;
-        self.buf.extend_from_slice(data);
-        let off = 0usize;
-        while self.buf.len() - off >= 64 {
-            let chunk: Vec<u8> = self.buf.drain(off..off + 64).collect();
-            self.compress(&chunk);
+        let mut off = 0usize;
+        if self.buflen > 0 {
+            let take = (64 - self.buflen).min(data.len());
+            self.buf[self.buflen..self.buflen + take].copy_from_slice(&data[..take]);
+            self.buflen += take;
+            off = take;
+            if self.buflen == 64 {
+                let buf = self.buf;
+                self.compress(&buf);
+                self.buflen = 0;
+            }
+        }
+        while data.len() - off >= 64 {
+            self.compress(&data[off..off + 64]);
+            off += 64;
+        }
+        if off < data.len() {
+            let n = data.len() - off;
+            self.buf[..n].copy_from_slice(&data[off..]);
+            self.buflen = n;
         }
         self
     }
@@ -86,7 +103,7 @@ impl Sha256 {
     pub fn finish(mut self) -> [u8; 32] {
         let bitlen = self.total.wrapping_mul(8);
         let mut tail = Vec::with_capacity(128);
-        tail.extend_from_slice(&self.buf);
+        tail.extend_from_slice(&self.buf[..self.buflen]);
         tail.push(0x80);
         while tail.len() % 64 != 56 {
             tail.push(0);
@@ -95,7 +112,6 @@ impl Sha256 {
         for chunk in tail.chunks_exact(64) {
             self.compress(chunk);
         }
-        self.buf.clear();
         let mut out = [0u8; 32];
         for (i, v) in self.h.iter().enumerate() {
             out[4 * i..4 * i + 4].copy_from_slice(&v.to_be_bytes());
