@@ -8,7 +8,7 @@ description = "Zero-dependency GGUF reader + validated repack writer, witnessed 
 repository = "https://github.com/SuperInstance/gguf-mmap"
 documentation = "https://docs.rs/gguf-mmap"
 readme = "README.md"
-keywords = ["gguf", "llama", "ggml", "mmap", "cli", "repack", "model-surgery"]
+keywords = ["gguf", "llama", "ggml", "mmap", "repack"]
 categories = ["data-structures", "filesystem", "science"]
 exclude = ["tests/fixtures/**"]
 
