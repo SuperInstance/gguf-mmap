@@ -78,9 +78,19 @@ impl std::fmt::Debug for RepackEdits<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RepackEdits")
             .field("remove_tensors", &self.remove_tensors)
-            .field("replace_tensors", &self.replace_tensors.iter().map(|(n, s)| (n, format!("{s:?}"))).collect::<Vec<_>>())
+            .field(
+                "replace_tensors",
+                &self
+                    .replace_tensors
+                    .iter()
+                    .map(|(n, s)| (n, format!("{s:?}")))
+                    .collect::<Vec<_>>(),
+            )
             .field("rename_tensors", &self.rename_tensors)
-            .field("set_metadata", &self.set_metadata.iter().map(|(k, _)| k).collect::<Vec<_>>())
+            .field(
+                "set_metadata",
+                &self.set_metadata.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            )
             .field("remove_metadata", &self.remove_metadata)
             .finish()
     }
@@ -241,7 +251,11 @@ impl GgufFile {
     /// module docs. The output is written to `<output_path>.part` first and
     /// renamed only after the gate passes, so a failed repack never leaves a
     /// file at `output_path`.
-    pub fn repack<P: AsRef<Path>>(&self, output_path: P, edits: &RepackEdits) -> RepackResult<RepackReport> {
+    pub fn repack<P: AsRef<Path>>(
+        &self,
+        output_path: P,
+        edits: &RepackEdits,
+    ) -> RepackResult<RepackReport> {
         self.repack_with(output_path, edits, &RepackOptions::default())
     }
 
@@ -259,7 +273,8 @@ impl GgufFile {
         let part = PathBuf::from(part_os);
 
         // --- resolve final metadata ---
-        let remove_meta: BTreeSet<&str> = edits.remove_metadata.iter().map(|s| s.as_str()).collect();
+        let remove_meta: BTreeSet<&str> =
+            edits.remove_metadata.iter().map(|s| s.as_str()).collect();
         let mut meta: Vec<(String, Value)> = self
             .metadata()
             .iter()
@@ -273,7 +288,9 @@ impl GgufFile {
             }
         }
         let alignment = match meta.iter().find(|(k, _)| k == "general.alignment") {
-            Some((_, v @ (Value::U8(_) | Value::U16(_) | Value::U32(_) | Value::U64(_)))) => v.as_u64().unwrap(),
+            Some((_, v @ (Value::U8(_) | Value::U16(_) | Value::U32(_) | Value::U64(_)))) => {
+                v.as_u64().unwrap()
+            }
             Some(_) => return Err(Error::InvalidAlignment(0).into()),
             None => 32,
         };
@@ -301,12 +318,17 @@ impl GgufFile {
             }
         }
         for (n, _) in &edits.rename_tensors {
-            if remove_set.contains(n.as_str()) || edits.replace_tensors.iter().any(|(m, _)| m == n) {
+            if remove_set.contains(n.as_str()) || edits.replace_tensors.iter().any(|(m, _)| m == n)
+            {
                 return Err(RepackError::ConflictingEdits(n.clone()));
             }
         }
         let rename_of = |name: &str| -> Option<&str> {
-            edits.rename_tensors.iter().find(|(f, _)| f == name).map(|(_, t)| t.as_str())
+            edits
+                .rename_tensors
+                .iter()
+                .find(|(f, _)| f == name)
+                .map(|(_, t)| t.as_str())
         };
 
         struct Plan<'a> {
@@ -323,21 +345,46 @@ impl GgufFile {
             if let Some(new_name) = rename_of(&ti.name) {
                 ti.name = new_name.to_string();
             }
-            let src = edits.replace_tensors.iter().find(|(n, _)| n == &t.name).map(|(_, s)| s);
+            let src = edits
+                .replace_tensors
+                .iter()
+                .find(|(n, _)| n == &t.name)
+                .map(|(_, s)| s);
             let need = ti.byte_len().ok_or(Error::DTypeUnknown(ti.dtype.code))?;
             if let Some(src) = src {
                 let have = match src {
                     TensorSource::Bytes(b) => b.len() as u64,
-                    TensorSource::FromTensor { file, tensor } => tensor.byte_len().ok_or(Error::DTypeUnknown(tensor.dtype.code)).and_then(|l| {
-                        let avail = file.file_size().saturating_sub(file.tensor_abs_offset(tensor));
-                        if l > avail { Err(Error::OutOfBounds { tensor: tensor.name.clone(), need: l, have: avail }) } else { Ok(l) }
-                    })?,
+                    TensorSource::FromTensor { file, tensor } => tensor
+                        .byte_len()
+                        .ok_or(Error::DTypeUnknown(tensor.dtype.code))
+                        .and_then(|l| {
+                            let avail = file
+                                .file_size()
+                                .saturating_sub(file.tensor_abs_offset(tensor));
+                            if l > avail {
+                                Err(Error::OutOfBounds {
+                                    tensor: tensor.name.clone(),
+                                    need: l,
+                                    have: avail,
+                                })
+                            } else {
+                                Ok(l)
+                            }
+                        })?,
                 };
                 if have != need {
-                    return Err(RepackError::BadReplaceSize { tensor: ti.name.clone(), need, have });
+                    return Err(RepackError::BadReplaceSize {
+                        tensor: ti.name.clone(),
+                        need,
+                        have,
+                    });
                 }
             }
-            plans.push(Plan { fin: ti, src, keep_abs: self.tensor_abs_offset(t) });
+            plans.push(Plan {
+                fin: ti,
+                src,
+                keep_abs: self.tensor_abs_offset(t),
+            });
         }
         let mut names = BTreeSet::new();
         for p in &plans {
@@ -386,7 +433,10 @@ impl GgufFile {
         // --- stream out, hashing whole file + each tensor ---
         let file_hash = Sha256::new();
         let f = fs::File::create(&part).map_err(Error::from)?;
-        let mut w = HashWriter { w: BufWriter::new(f), hash: file_hash };
+        let mut w = HashWriter {
+            w: BufWriter::new(f),
+            hash: file_hash,
+        };
         w.write_all(&head).map_err(Error::from)?;
         let mut digests: Vec<RepackTensorDigest> = Vec::with_capacity(plans.len());
         let zeros = vec![0u8; alignment as usize];
@@ -450,7 +500,11 @@ impl GgufFile {
             file_size,
             output_sha256: output_sha.clone(),
             removed: edits.remove_tensors.clone(),
-            replaced: edits.replace_tensors.iter().map(|(n, _)| n.clone()).collect(),
+            replaced: edits
+                .replace_tensors
+                .iter()
+                .map(|(n, _)| n.clone())
+                .collect(),
             renamed: edits.rename_tensors.clone(),
             metadata_set: edits.set_metadata.iter().map(|(k, _)| k.clone()).collect(),
             metadata_removed: edits.remove_metadata.clone(),
@@ -471,7 +525,10 @@ impl GgufFile {
             Err(detail) => {
                 let _ = fs::remove_file(&part);
                 report.elapsed_ms = started.elapsed().as_millis();
-                return Err(RepackError::Verification { detail, report: Box::new(report) });
+                return Err(RepackError::Verification {
+                    detail,
+                    report: Box::new(report),
+                });
             }
         }
         fs::rename(&part, &out).map_err(Error::from)?;
@@ -480,21 +537,49 @@ impl GgufFile {
     }
 }
 
-fn verify_gate(part: &Path, report: &RepackReport, spot_digests: usize) -> Result<(usize, Vec<String>), String> {
+fn verify_gate(
+    part: &Path,
+    report: &RepackReport,
+    spot_digests: usize,
+) -> Result<(usize, Vec<String>), String> {
     let g = GgufFile::open(part).map_err(|e| format!("reopen failed: {e}"))?;
     if g.version() != report.version {
-        return Err(format!("version {} != expected {}", g.version(), report.version));
+        return Err(format!(
+            "version {} != expected {}",
+            g.version(),
+            report.version
+        ));
     }
     if g.tensor_count() != report.tensor_count {
-        return Err(format!("tensor_count {} != expected {}", g.tensor_count(), report.tensor_count));
+        return Err(format!(
+            "tensor_count {} != expected {}",
+            g.tensor_count(),
+            report.tensor_count
+        ));
     }
     if g.data_start() != report.data_start || g.alignment() != report.alignment {
-        return Err(format!("data_start/alignment {} / {} != expected {} / {}", g.data_start(), g.alignment(), report.data_start, report.alignment));
+        return Err(format!(
+            "data_start/alignment {} / {} != expected {} / {}",
+            g.data_start(),
+            g.alignment(),
+            report.data_start,
+            report.alignment
+        ));
     }
     for (i, td) in report.tensors.iter().enumerate() {
-        let got = g.tensors().get(i).ok_or_else(|| format!("tensor {i} missing on reopen"))?;
-        if got.name != td.name || got.dims != td.dims || got.dtype.code != td.dtype_code || got.offset != td.offset {
-            return Err(format!("tensor {i} table mismatch: {got:?} vs expected {} dims={:?} dtype={} offset={}", td.name, td.dims, td.dtype_code, td.offset));
+        let got = g
+            .tensors()
+            .get(i)
+            .ok_or_else(|| format!("tensor {i} missing on reopen"))?;
+        if got.name != td.name
+            || got.dims != td.dims
+            || got.dtype.code != td.dtype_code
+            || got.offset != td.offset
+        {
+            return Err(format!(
+                "tensor {i} table mismatch: {got:?} vs expected {} dims={:?} dtype={} offset={}",
+                td.name, td.dims, td.dtype_code, td.offset
+            ));
         }
     }
     // validate(): every tensor's declared extent fits the file + alignment
@@ -513,17 +598,24 @@ fn verify_gate(part: &Path, report: &RepackReport, spot_digests: usize) -> Resul
     let mut picked: BTreeSet<usize> = BTreeSet::new();
     let mut guard = 0;
     while picked.len() < n && guard < n * 64 + 64 {
-        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         picked.insert(((x >> 11) % g.tensor_count() as u64) as usize);
         guard += 1;
     }
     for idx in &picked {
         let t = &g.tensors()[*idx];
-        let bytes = g.read_tensor_bytes(t).map_err(|e| format!("spot read {}: {e}", t.name))?;
+        let bytes = g
+            .read_tensor_bytes(t)
+            .map_err(|e| format!("spot read {}: {e}", t.name))?;
         let got = crate::sha256::sha256_hex(&bytes);
         let want = &report.tensors[*idx].sha256;
         if got != *want {
-            return Err(format!("spot digest mismatch for {}: wrote {want}, reopened {got}", t.name));
+            return Err(format!(
+                "spot digest mismatch for {}: wrote {want}, reopened {got}",
+                t.name
+            ));
         }
     }
     Ok((picked.len(), warns))
@@ -556,7 +648,12 @@ fn check_expert_consistency(meta: &[(String, Value)], tensors: &[TensorInfo]) ->
             };
             if let Some(d) = dim {
                 if d != n {
-                    return Err(RepackError::MetadataContradiction { key: k.clone(), metadata: n, tensor: ti.name.clone(), tensor_dim: d });
+                    return Err(RepackError::MetadataContradiction {
+                        key: k.clone(),
+                        metadata: n,
+                        tensor: ti.name.clone(),
+                        tensor_dim: d,
+                    });
                 }
             }
         }

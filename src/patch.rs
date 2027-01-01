@@ -61,9 +61,9 @@ impl PatchRecord {
             let k = format!("\"{key}\":");
             let i = line.find(&k)? + k.len();
             let rest = &line[i..];
-            if rest.starts_with('"') {
-                let end = rest[1..].find('"')? + 1;
-                Some(&rest[1..end])
+            if let Some(stripped) = rest.strip_prefix('"') {
+                let end = stripped.find('"')?;
+                Some(&stripped[..end])
             } else {
                 let end = rest.find([',', '}'])?;
                 Some(&rest[..end])
@@ -125,7 +125,12 @@ impl Journal {
         } else {
             0
         };
-        Ok(Journal { path, backup_dir, file, count })
+        Ok(Journal {
+            path,
+            backup_dir,
+            file,
+            count,
+        })
     }
 
     /// The journal file path.
@@ -185,7 +190,11 @@ impl Journal {
         F: FnOnce(u64, &[u8]) -> Result<()>,
     {
         let tlen = t.byte_len().ok_or(Error::DTypeUnknown(t.dtype.code))?;
-        if offset_in_tensor.checked_add(new_bytes.len() as u64).map(|e| e > tlen).unwrap_or(true) {
+        if offset_in_tensor
+            .checked_add(new_bytes.len() as u64)
+            .map(|e| e > tlen)
+            .unwrap_or(true)
+        {
             return Err(Error::OutOfBounds {
                 tensor: t.name.clone(),
                 need: offset_in_tensor + new_bytes.len() as u64,
@@ -202,7 +211,9 @@ impl Journal {
                 let f = g.file();
                 let mut off = 0usize;
                 while off < old.len() {
-                    let n = f.read_at(&mut old[off..], abs + off as u64).map_err(Error::Io)?;
+                    let n = f
+                        .read_at(&mut old[off..], abs + off as u64)
+                        .map_err(Error::Io)?;
                     if n == 0 {
                         return Err(Error::Truncated);
                     }
@@ -229,7 +240,10 @@ impl Journal {
         // apply
         writer(abs, new_bytes)?;
         let sha_after = sha256_hex(new_bytes);
-        let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
         let rec = PatchRecord {
             ts,
             tensor: t.name.clone(),
@@ -240,7 +254,9 @@ impl Journal {
             backup_path: backup_path.to_string_lossy().into_owned(),
             target: target.to_string(),
         };
-        self.file.write_all(format!("{}\n", rec.to_json_line()).as_bytes()).map_err(Error::Io)?;
+        self.file
+            .write_all(format!("{}\n", rec.to_json_line()).as_bytes())
+            .map_err(Error::Io)?;
         self.file.flush().map_err(Error::Io)?;
         self.count += 1;
         Ok(rec)
@@ -260,7 +276,11 @@ impl Journal {
             }
             let backup = fs::read(&r.backup_path).map_err(Error::Io)?;
             if backup.len() != r.len {
-                return Err(Error::PatchVerify { offset: r.file_offset, want: format!("{} bytes", r.len), got: format!("{} bytes", backup.len()) });
+                return Err(Error::PatchVerify {
+                    offset: r.file_offset,
+                    want: format!("{} bytes", r.len),
+                    got: format!("{} bytes", backup.len()),
+                });
             }
             if sha256_hex(&backup) != r.sha256_before {
                 return Err(Error::PatchVerify {
@@ -275,7 +295,9 @@ impl Journal {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::FileExt;
-                g.file().read_at(&mut cur, r.file_offset).map_err(Error::Io)?;
+                g.file()
+                    .read_at(&mut cur, r.file_offset)
+                    .map_err(Error::Io)?;
             }
             #[cfg(not(unix))]
             {
@@ -286,7 +308,11 @@ impl Journal {
             }
             let got = sha256_hex(&cur);
             if got != r.sha256_before {
-                return Err(Error::PatchVerify { offset: r.file_offset, want: r.sha256_before.clone(), got });
+                return Err(Error::PatchVerify {
+                    offset: r.file_offset,
+                    want: r.sha256_before.clone(),
+                    got,
+                });
             }
             n += 1;
         }
@@ -304,7 +330,9 @@ impl Journal {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::FileExt;
-                g.file().read_at(&mut cur, r.file_offset).map_err(Error::Io)?;
+                g.file()
+                    .read_at(&mut cur, r.file_offset)
+                    .map_err(Error::Io)?;
             }
             #[cfg(not(unix))]
             {

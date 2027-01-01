@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(DType::BF16.byte_len(7), Some(14));
         assert_eq!(DType::new(41).byte_len(128), Some(18)); // q1_0: block 128
         assert_eq!(DType::new(42).byte_len(64), Some(18)); // q2_0: block 64
-        // quantized with non-multiple elems uses ceil, like ggml_nbytes
+                                                           // quantized with non-multiple elems uses ceil, like ggml_nbytes
         assert_eq!(DType::Q4_K.byte_len(257), Some(288));
     }
     #[test]

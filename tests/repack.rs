@@ -19,7 +19,9 @@ fn payload(seed: u8, n: usize) -> Vec<u8> {
     let mut x = seed as u64;
     (0..n)
         .map(|_| {
-            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (x >> 33) as u8
         })
         .collect()
@@ -35,16 +37,39 @@ fn moe_fixture(path: &Path) {
             ("general.name".into(), Value::Str("fixture".into())),
             ("testmoe.expert_count".into(), Value::U32(2)),
             ("testmoe.expert_used_count".into(), Value::U32(1)),
-            ("tok".into(), Value::Array(vec![Value::Str("a".into()), Value::Str("b".into())])),
+            (
+                "tok".into(),
+                Value::Array(vec![Value::Str("a".into()), Value::Str("b".into())]),
+            ),
             ("flag".into(), Value::Bool(true)),
         ],
         tensors: vec![
             // [128, 1, 2] = 256 elems = exactly one q4_K block: 144 B, expert dim (2) = metadata
-            SpecTensor { name: "blk.0.ffn_gate_exps.weight".into(), dims: vec![128, 1, 2], dtype: gguf_mmap::DType::Q4_K, data: payload(1, 144) },
-            SpecTensor { name: "blk.0.ffn_gate_inp.weight".into(), dims: vec![4, 2], dtype: gguf_mmap::DType::F32, data: payload(2, 32) },
+            SpecTensor {
+                name: "blk.0.ffn_gate_exps.weight".into(),
+                dims: vec![128, 1, 2],
+                dtype: gguf_mmap::DType::Q4_K,
+                data: payload(1, 144),
+            },
+            SpecTensor {
+                name: "blk.0.ffn_gate_inp.weight".into(),
+                dims: vec![4, 2],
+                dtype: gguf_mmap::DType::F32,
+                data: payload(2, 32),
+            },
             // 7 f32 elems = 28 B: odd size, forces inter-tensor padding
-            SpecTensor { name: "odd.weight".into(), dims: vec![7], dtype: gguf_mmap::DType::F32, data: payload(3, 28) },
-            SpecTensor { name: "tail.weight".into(), dims: vec![256], dtype: gguf_mmap::DType::Q6_K, data: payload(4, 210) },
+            SpecTensor {
+                name: "odd.weight".into(),
+                dims: vec![7],
+                dtype: gguf_mmap::DType::F32,
+                data: payload(3, 28),
+            },
+            SpecTensor {
+                name: "tail.weight".into(),
+                dims: vec![256],
+                dtype: gguf_mmap::DType::Q6_K,
+                data: payload(4, 210),
+            },
         ],
     };
     write_gguf(path, &spec).unwrap();
@@ -60,7 +85,11 @@ fn fixture_round_trip() {
     assert_eq!(g.version(), 3);
     assert_eq!(g.alignment(), 32);
     assert_eq!(g.tensor_count(), 4);
-    assert_eq!(g.validate().unwrap(), Vec::<String>::new(), "fixture must validate clean");
+    assert_eq!(
+        g.validate().unwrap(),
+        Vec::<String>::new(),
+        "fixture must validate clean"
+    );
     assert_eq!(g.get("testmoe.expert_count").unwrap().as_u64(), Some(2));
     assert_eq!(g.get("tok").unwrap().as_str_vec().unwrap(), vec!["a", "b"]);
     // repack with no edits: same tensor bytes, gate passes
@@ -72,10 +101,21 @@ fn fixture_round_trip() {
     for (a, b) in g.tensors().iter().zip(g2.tensors()) {
         assert_eq!(a.name, b.name);
         assert_eq!(a.dims, b.dims);
-        assert_eq!(g.read_tensor_bytes(a).unwrap(), g2.read_tensor_bytes(b).unwrap());
+        assert_eq!(
+            g.read_tensor_bytes(a).unwrap(),
+            g2.read_tensor_bytes(b).unwrap()
+        );
     }
     // all spot digests too
-    let rep2 = g.repack_with(&out, &RepackEdits::default(), &RepackOptions { spot_digests: usize::MAX }).unwrap();
+    let rep2 = g
+        .repack_with(
+            &out,
+            &RepackEdits::default(),
+            &RepackOptions {
+                spot_digests: usize::MAX,
+            },
+        )
+        .unwrap();
     assert_eq!(rep2.spot_checked, 4);
     fs::remove_dir_all(&d).unwrap();
 }
@@ -90,7 +130,12 @@ fn repack_remove_tensor() {
         .tensors()
         .iter()
         .filter(|t| t.name != "tail.weight")
-        .map(|t| (t.name.clone(), gguf_mmap::sha256_hex(&g.read_tensor_bytes(t).unwrap())))
+        .map(|t| {
+            (
+                t.name.clone(),
+                gguf_mmap::sha256_hex(&g.read_tensor_bytes(t).unwrap()),
+            )
+        })
         .collect::<Vec<_>>();
     let out = d.join("r.gguf");
     let mut e = RepackEdits::default();
@@ -104,7 +149,10 @@ fn repack_remove_tensor() {
     let g2 = GgufFile::open(&out).unwrap();
     let mut got = Vec::new();
     for t in g2.tensors() {
-        got.push((t.name.clone(), gguf_mmap::sha256_hex(&g2.read_tensor_bytes(t).unwrap())));
+        got.push((
+            t.name.clone(),
+            gguf_mmap::sha256_hex(&g2.read_tensor_bytes(t).unwrap()),
+        ));
     }
     assert_eq!(got, keep);
     // offsets all 32-aligned, sequential-gap sane
@@ -114,7 +162,10 @@ fn repack_remove_tensor() {
     // unknown tensor name is a hard error, not a silent no-op
     let mut e2 = RepackEdits::default();
     e2.remove_tensors.push("nope.weight".into());
-    assert!(matches!(g.repack(&d.join("x.gguf"), &e2), Err(RepackError::UnknownTensor(_))));
+    assert!(matches!(
+        g.repack(d.join("x.gguf"), &e2),
+        Err(RepackError::UnknownTensor(_))
+    ));
     assert!(!d.join("x.gguf").exists());
     fs::remove_dir_all(&d).unwrap();
 }
@@ -125,38 +176,77 @@ fn repack_replace_tensor_data() {
     let p = d.join("f.gguf");
     let q = d.join("g.gguf");
     moe_fixture(&p);
-    write_gguf(&q, &GgufSpec {
-        tensors: vec![SpecTensor { name: "odd.weight".into(), dims: vec![7], dtype: gguf_mmap::DType::F32, data: payload(9, 28) }],
-        ..Default::default()
-    })
+    write_gguf(
+        &q,
+        &GgufSpec {
+            tensors: vec![SpecTensor {
+                name: "odd.weight".into(),
+                dims: vec![7],
+                dtype: gguf_mmap::DType::F32,
+                data: payload(9, 28),
+            }],
+            ..Default::default()
+        },
+    )
     .unwrap();
     let g = GgufFile::open(&p).unwrap();
     let src = GgufFile::open(&q).unwrap();
     let before: Vec<(String, String)> = g
         .tensors()
         .iter()
-        .map(|t| (t.name.clone(), gguf_mmap::sha256_hex(&g.read_tensor_bytes(t).unwrap())))
+        .map(|t| {
+            (
+                t.name.clone(),
+                gguf_mmap::sha256_hex(&g.read_tensor_bytes(t).unwrap()),
+            )
+        })
         .collect();
     let out = d.join("r.gguf");
     let mut e = RepackEdits::default();
-    e.replace_tensors.push(("odd.weight".into(), TensorSource::FromTensor { file: &src, tensor: src.tensors()[0].clone() }));
+    e.replace_tensors.push((
+        "odd.weight".into(),
+        TensorSource::FromTensor {
+            file: &src,
+            tensor: src.tensors()[0].clone(),
+        },
+    ));
     let rep = g.repack(&out, &e).unwrap();
     assert!(rep.verified);
     let g2 = GgufFile::open(&out).unwrap();
     let after: Vec<(String, String)> = g2
         .tensors()
         .iter()
-        .map(|t| (t.name.clone(), gguf_mmap::sha256_hex(&g2.read_tensor_bytes(t).unwrap())))
+        .map(|t| {
+            (
+                t.name.clone(),
+                gguf_mmap::sha256_hex(&g2.read_tensor_bytes(t).unwrap()),
+            )
+        })
         .collect();
     // exactly one tensor's digest changed — the replaced one — and matches src
-    let changed: Vec<_> = before.iter().zip(&after).filter(|(a, b)| a != b).map(|(_, b)| b.0.clone()).collect();
+    let changed: Vec<_> = before
+        .iter()
+        .zip(&after)
+        .filter(|(a, b)| a != b)
+        .map(|(_, b)| b.0.clone())
+        .collect();
     assert_eq!(changed, vec!["odd.weight".to_string()]);
     let src_sha = gguf_mmap::sha256_hex(&src.read_tensor_bytes(&src.tensors()[0]).unwrap());
-    assert_eq!(g2.tensor("odd.weight").and_then(|_| after.iter().find(|(n, _)| n == "odd.weight")).unwrap().1, src_sha);
+    assert_eq!(
+        g2.tensor("odd.weight")
+            .and_then(|_| after.iter().find(|(n, _)| n == "odd.weight"))
+            .unwrap()
+            .1,
+        src_sha
+    );
     // Bytes source + size mismatch rejection
     let mut e2 = RepackEdits::default();
-    e2.replace_tensors.push(("odd.weight".into(), TensorSource::Bytes(vec![7u8; 27])));
-    assert!(matches!(g.repack(&d.join("y.gguf"), &e2), Err(RepackError::BadReplaceSize { .. })));
+    e2.replace_tensors
+        .push(("odd.weight".into(), TensorSource::Bytes(vec![7u8; 27])));
+    assert!(matches!(
+        g.repack(d.join("y.gguf"), &e2),
+        Err(RepackError::BadReplaceSize { .. })
+    ));
     fs::remove_dir_all(&d).unwrap();
 }
 
@@ -169,27 +259,43 @@ fn metadata_update_and_contradiction() {
     // valid update + add + remove
     let out = d.join("r.gguf");
     let mut e = RepackEdits::default();
-    e.set_metadata.push(("general.name".into(), Value::Str("repacked".into())));
-    e.set_metadata.push(("expert-forge.surgery".into(), Value::Str("test: none".into())));
+    e.set_metadata
+        .push(("general.name".into(), Value::Str("repacked".into())));
+    e.set_metadata.push((
+        "expert-forge.surgery".into(),
+        Value::Str("test: none".into()),
+    ));
     e.remove_metadata.push("flag".into());
     let rep = g.repack(&out, &e).unwrap();
     assert!(rep.verified);
     let g2 = GgufFile::open(&out).unwrap();
     assert_eq!(g2.get("general.name").unwrap().as_str(), Some("repacked"));
-    assert_eq!(g2.get("expert-forge.surgery").unwrap().as_str(), Some("test: none"));
+    assert_eq!(
+        g2.get("expert-forge.surgery").unwrap().as_str(),
+        Some("test: none")
+    );
     assert!(g2.get("flag").is_none());
     // contradiction: fake expert_count vs packed-3D dim2 / router dims
     let mut e2 = RepackEdits::default();
-    e2.set_metadata.push(("testmoe.expert_count".into(), Value::U32(3)));
-    match g.repack(&d.join("z.gguf"), &e2) {
-        Err(RepackError::MetadataContradiction { key, metadata, tensor_dim, .. }) => {
+    e2.set_metadata
+        .push(("testmoe.expert_count".into(), Value::U32(3)));
+    match g.repack(d.join("z.gguf"), &e2) {
+        Err(RepackError::MetadataContradiction {
+            key,
+            metadata,
+            tensor_dim,
+            ..
+        }) => {
             assert_eq!(key, "testmoe.expert_count");
             assert_eq!(metadata, 3);
             assert_eq!(tensor_dim, 2);
         }
         other => panic!("expected contradiction, got {other:?}"),
     }
-    assert!(!d.join("z.gguf").exists(), "contradictory repack must not write");
+    assert!(
+        !d.join("z.gguf").exists(),
+        "contradictory repack must not write"
+    );
     fs::remove_dir_all(&d).unwrap();
 }
 
@@ -201,19 +307,30 @@ fn rename_and_conflicts() {
     let g = GgufFile::open(&p).unwrap();
     let out = d.join("r.gguf");
     let mut e = RepackEdits::default();
-    e.rename_tensors.push(("odd.weight".into(), "renamed.weight".into()));
+    e.rename_tensors
+        .push(("odd.weight".into(), "renamed.weight".into()));
     let rep = g.repack(&out, &e).unwrap();
     assert!(rep.verified);
     let g2 = GgufFile::open(&out).unwrap();
     assert!(g2.tensor("renamed.weight").is_some() && g2.tensor("odd.weight").is_none());
     // renamed data must survive byte-identical
-    let a = gguf_mmap::sha256_hex(&g.read_tensor_bytes(g.tensor("odd.weight").unwrap()).unwrap());
-    let b = gguf_mmap::sha256_hex(&g2.read_tensor_bytes(g2.tensor("renamed.weight").unwrap()).unwrap());
+    let a = gguf_mmap::sha256_hex(
+        &g.read_tensor_bytes(g.tensor("odd.weight").unwrap())
+            .unwrap(),
+    );
+    let b = gguf_mmap::sha256_hex(
+        &g2.read_tensor_bytes(g2.tensor("renamed.weight").unwrap())
+            .unwrap(),
+    );
     assert_eq!(a, b);
     // collision with an existing name must fail
     let mut e2 = RepackEdits::default();
-    e2.rename_tensors.push(("odd.weight".into(), "tail.weight".into()));
-    assert!(matches!(g.repack(&d.join("c.gguf"), &e2), Err(RepackError::ConflictingEdits(_))));
+    e2.rename_tensors
+        .push(("odd.weight".into(), "tail.weight".into()));
+    assert!(matches!(
+        g.repack(d.join("c.gguf"), &e2),
+        Err(RepackError::ConflictingEdits(_))
+    ));
     fs::remove_dir_all(&d).unwrap();
 }
 
@@ -227,19 +344,40 @@ fn alignment_odd_tensor_padded() {
     let out = d.join("r.gguf");
     let rep = g.repack(&out, &RepackEdits::default()).unwrap();
     let odd = rep.tensors.iter().find(|t| t.name == "odd.weight").unwrap();
-    let tail = rep.tensors.iter().find(|t| t.name == "tail.weight").unwrap();
+    let tail = rep
+        .tensors
+        .iter()
+        .find(|t| t.name == "tail.weight")
+        .unwrap();
     assert_eq!(odd.byte_len, 28);
     assert_eq!(tail.offset % 32, 0);
     assert_eq!(odd.offset % 32, 0);
-    assert_eq!(tail.offset, (odd.offset + odd.byte_len).next_multiple_of(32));
-    assert_eq!(tail.offset - odd.offset, 32, "28 B tensor must push next offset by one full block");
+    assert_eq!(
+        tail.offset,
+        (odd.offset + odd.byte_len).next_multiple_of(32)
+    );
+    assert_eq!(
+        tail.offset - odd.offset,
+        32,
+        "28 B tensor must push next offset by one full block"
+    );
     // custom alignment honored (16)
     let out16 = d.join("a16.gguf");
     let mut e = RepackEdits::default();
-    e.set_metadata.push(("general.alignment".into(), Value::U32(16)));
+    e.set_metadata
+        .push(("general.alignment".into(), Value::U32(16)));
     let rep16 = g.repack(&out16, &e).unwrap();
     assert_eq!(rep16.alignment, 16);
-    assert_eq!(rep16.tensors.iter().find(|t| t.name == "tail.weight").unwrap().offset % 16, 0);
+    assert_eq!(
+        rep16
+            .tensors
+            .iter()
+            .find(|t| t.name == "tail.weight")
+            .unwrap()
+            .offset
+            % 16,
+        0
+    );
     let g16 = GgufFile::open(&out16).unwrap();
     assert_eq!(g16.alignment(), 16);
     assert!(g16.validate().unwrap().is_empty());
@@ -251,28 +389,51 @@ fn writer_input_validation() {
     let d = tmpdir("wv");
     // data length mismatch
     let bad = GgufSpec {
-        tensors: vec![SpecTensor { name: "t".into(), dims: vec![8], dtype: gguf_mmap::DType::Q4_K, data: vec![0u8; 5] }],
+        tensors: vec![SpecTensor {
+            name: "t".into(),
+            dims: vec![8],
+            dtype: gguf_mmap::DType::Q4_K,
+            data: vec![0u8; 5],
+        }],
         ..Default::default()
     };
     assert!(write_gguf(d.join("b.gguf"), &bad).is_err());
     // duplicate tensor name
     let dup = GgufSpec {
         tensors: vec![
-            SpecTensor { name: "t".into(), dims: vec![1], dtype: gguf_mmap::DType::F32, data: vec![0u8; 4] },
-            SpecTensor { name: "t".into(), dims: vec![1], dtype: gguf_mmap::DType::F32, data: vec![0u8; 4] },
+            SpecTensor {
+                name: "t".into(),
+                dims: vec![1],
+                dtype: gguf_mmap::DType::F32,
+                data: vec![0u8; 4],
+            },
+            SpecTensor {
+                name: "t".into(),
+                dims: vec![1],
+                dtype: gguf_mmap::DType::F32,
+                data: vec![0u8; 4],
+            },
         ],
         ..Default::default()
     };
     assert!(write_gguf(d.join("b2.gguf"), &dup).is_err());
     // heterogeneous array rejected
     let het = GgufSpec {
-        metadata: vec![("k".into(), Value::Array(vec![Value::U8(1), Value::Str("x".into())]))],
+        metadata: vec![(
+            "k".into(),
+            Value::Array(vec![Value::U8(1), Value::Str("x".into())]),
+        )],
         ..Default::default()
     };
     assert!(write_gguf(d.join("b3.gguf"), &het).is_err());
     // unknown dtype rejected
     let unk = GgufSpec {
-        tensors: vec![SpecTensor { name: "t".into(), dims: vec![4], dtype: gguf_mmap::DType::new(99), data: vec![0u8; 4] }],
+        tensors: vec![SpecTensor {
+            name: "t".into(),
+            dims: vec![4],
+            dtype: gguf_mmap::DType::new(99),
+            data: vec![0u8; 4],
+        }],
         ..Default::default()
     };
     assert!(write_gguf(d.join("b4.gguf"), &unk).is_err());
@@ -314,7 +475,12 @@ fn no_banner_byte_equality() {
     let bin = env!("CARGO_BIN_EXE_gguf-inspect");
     let run = |args: &[&str]| -> String {
         let o = std::process::Command::new(bin).args(args).output().unwrap();
-        assert_eq!(o.status.code(), Some(0), "{:?}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{:?}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         String::from_utf8(o.stdout).unwrap()
     };
     // same bytes, two paths: default banner differs (embeds path), --no-banner is identical
@@ -353,7 +519,12 @@ fn dtype_consts_and_path_accessor() {
     write_gguf(
         &p,
         &GgufSpec {
-            tensors: vec![SpecTensor { name: "x".into(), dims: vec![64], dtype: gguf_mmap::DType::MXFP4, data: payload(5, 34) }],
+            tensors: vec![SpecTensor {
+                name: "x".into(),
+                dims: vec![64],
+                dtype: gguf_mmap::DType::MXFP4,
+                data: payload(5, 34),
+            }],
             ..Default::default()
         },
     )

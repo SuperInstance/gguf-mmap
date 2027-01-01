@@ -103,7 +103,10 @@ impl std::fmt::Display for Error {
             Error::Io(e) => write!(f, "io: {e}"),
             Error::BadMagic(m) => write!(f, "bad magic {m:02x?} (not GGUF)"),
             Error::BigEndian => write!(f, "big-endian GGUF is not supported by this reader"),
-            Error::UnsupportedVersion(v) => write!(f, "unsupported GGUF version {v} (this reader handles 2 and 3)"),
+            Error::UnsupportedVersion(v) => write!(
+                f,
+                "unsupported GGUF version {v} (this reader handles 2 and 3)"
+            ),
             Error::Truncated => write!(f, "file ended mid-structure"),
             Error::TooLarge(what, n) => write!(f, "{what} too large: {n}"),
             Error::InvalidBool(b) => write!(f, "invalid bool byte {b:#04x} (must be 0 or 1)"),
@@ -114,16 +117,27 @@ impl std::fmt::Display for Error {
             Error::BadDims(n) => write!(f, "tensor has {n} dimensions (max {MAX_DIMS})"),
             Error::DTypeUnknown(c) => write!(f, "no size table entry for ggml_type {c}"),
             Error::OutOfBounds { tensor, need, have } => {
-                write!(f, "tensor {tensor}: needs {need} bytes at its offset but file has {have}")
+                write!(
+                    f,
+                    "tensor {tensor}: needs {need} bytes at its offset but file has {have}"
+                )
             }
-            Error::WrongDType { expected, found } => write!(f, "expected dtype {expected}, found {found}"),
+            Error::WrongDType { expected, found } => {
+                write!(f, "expected dtype {expected}, found {found}")
+            }
             Error::PatchVerify { offset, want, got } => {
                 write!(f, "patch verify failed at file offset {offset}: journal says {want}, file is {got}")
             }
-            Error::HeterogeneousArray => write!(f, "cannot encode a heterogeneous GGUF array (wire format requires one element type)"),
+            Error::HeterogeneousArray => write!(
+                f,
+                "cannot encode a heterogeneous GGUF array (wire format requires one element type)"
+            ),
             Error::DuplicateKey(k) => write!(f, "duplicate key/name {k}"),
             Error::BadTensorData { tensor, need, have } => {
-                write!(f, "tensor {tensor}: data is {have} bytes but dims/dtype require {need}")
+                write!(
+                    f,
+                    "tensor {tensor}: data is {have} bytes but dims/dtype require {need}"
+                )
             }
         }
     }
@@ -176,7 +190,10 @@ impl GgufFile {
     /// [`crate::Journal::patch`] and [`crate::proc::live_patch`].
     pub fn open_rw<P: AsRef<Path>>(path: P) -> Result<Self> {
         let p = path.as_ref().to_path_buf();
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(&p)?;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&p)?;
         let mut g = Self::from_file(file)?;
         g.path = Some(p);
         Ok(g)
@@ -226,7 +243,9 @@ impl GgufFile {
         // --- alignment (from metadata, default 32) ---
         let alignment = match meta_index.get("general.alignment") {
             Some(i) => match &metadata[*i].1 {
-                v @ (Value::U8(_) | Value::U16(_) | Value::U32(_) | Value::U64(_)) => v.as_u64().unwrap(),
+                v @ (Value::U8(_) | Value::U16(_) | Value::U32(_) | Value::U64(_)) => {
+                    v.as_u64().unwrap()
+                }
                 _ => return Err(Error::InvalidAlignment(0)),
             },
             None => 32,
@@ -249,13 +268,34 @@ impl GgufFile {
             }
             let dtype = DType::new(u32_le(&mut r)?);
             let offset = u64_le(&mut r)?;
-            tensors.push(TensorInfo { name, dims, dtype, offset });
+            tensors.push(TensorInfo {
+                name,
+                dims,
+                dtype,
+                offset,
+            });
         }
 
         let pos = r.stream_position()?;
+        // Keep the manual ceil: `pos + alignment - 1` overflowing u64 is part of
+        // the existing semantics (debug: panic; release: wrap), whereas
+        // `pos.div_ceil(alignment)` never overflows. Switching would change
+        // behavior at u64 extremes; on the non-overflow domain the two forms
+        // are provably equal (round-2 proof harness, scratch).
+        #[allow(clippy::manual_div_ceil)]
         let data_start = (pos + alignment - 1) / alignment * alignment;
         let file = r.into_inner();
-        Ok(GgufFile { file, path: None, version, alignment, data_start, file_size, metadata, meta_index, tensors })
+        Ok(GgufFile {
+            file,
+            path: None,
+            version,
+            alignment,
+            data_start,
+            file_size,
+            metadata,
+            meta_index,
+            tensors,
+        })
     }
 
     /// The filesystem path this file was opened from, when it was opened via
@@ -324,7 +364,11 @@ impl GgufFile {
         let abs = self.tensor_abs_offset(t);
         let have = self.file_size.saturating_sub(abs);
         if len > have {
-            return Err(Error::OutOfBounds { tensor: t.name.clone(), need: len, have });
+            return Err(Error::OutOfBounds {
+                tensor: t.name.clone(),
+                need: len,
+                have,
+            });
         }
         let mut buf = vec![0u8; len as usize];
         self.read_at(abs, &mut buf)?;
@@ -337,7 +381,12 @@ impl GgufFile {
     /// Enables streaming comparison/analysis of tensors far larger than RAM
     /// (a 30B-model embedding tensor is multiple GB). Bounds are checked
     /// against the tensor's own extent and the file size.
-    pub fn read_tensor_chunk(&self, t: &TensorInfo, offset_in_tensor: u64, len: usize) -> Result<Vec<u8>> {
+    pub fn read_tensor_chunk(
+        &self,
+        t: &TensorInfo,
+        offset_in_tensor: u64,
+        len: usize,
+    ) -> Result<Vec<u8>> {
         let tlen = t.byte_len().ok_or(Error::DTypeUnknown(t.dtype.code))?;
         if offset_in_tensor.saturating_add(len as u64) > tlen {
             return Err(Error::OutOfBounds {
@@ -377,28 +426,43 @@ impl GgufFile {
     /// Read an F32 tensor as `Vec<f32>`.
     pub fn read_tensor_f32(&self, t: &TensorInfo) -> Result<Vec<f32>> {
         if t.dtype != DType::F32 {
-            return Err(Error::WrongDType { expected: "f32", found: t.dtype });
+            return Err(Error::WrongDType {
+                expected: "f32",
+                found: t.dtype,
+            });
         }
         let b = self.read_tensor_bytes(t)?;
-        Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+        Ok(b.chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect())
     }
 
     /// Read an F16 tensor, widened to `Vec<f32>`.
     pub fn read_tensor_f16_as_f32(&self, t: &TensorInfo) -> Result<Vec<f32>> {
         if t.dtype != DType::F16 {
-            return Err(Error::WrongDType { expected: "f16", found: t.dtype });
+            return Err(Error::WrongDType {
+                expected: "f16",
+                found: t.dtype,
+            });
         }
         let b = self.read_tensor_bytes(t)?;
-        Ok(b.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
+        Ok(b.chunks_exact(2)
+            .map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]])))
+            .collect())
     }
 
     /// Read a BF16 tensor, widened to `Vec<f32>`.
     pub fn read_tensor_bf16_as_f32(&self, t: &TensorInfo) -> Result<Vec<f32>> {
         if t.dtype != DType::BF16 {
-            return Err(Error::WrongDType { expected: "bf16", found: t.dtype });
+            return Err(Error::WrongDType {
+                expected: "bf16",
+                found: t.dtype,
+            });
         }
         let b = self.read_tensor_bytes(t)?;
-        Ok(b.chunks_exact(2).map(|c| bf16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
+        Ok(b.chunks_exact(2)
+            .map(|c| bf16_to_f32(u16::from_le_bytes([c[0], c[1]])))
+            .collect())
     }
 
     /// Check every tensor's extent against the file size and offset alignment.
@@ -410,16 +474,26 @@ impl GgufFile {
         let mut warns = Vec::new();
         for t in &self.tensors {
             let Some(len) = t.byte_len() else {
-                warns.push(format!("{}: unknown dtype {} (extent unchecked)", t.name, t.dtype.code));
+                warns.push(format!(
+                    "{}: unknown dtype {} (extent unchecked)",
+                    t.name, t.dtype.code
+                ));
                 continue;
             };
             let abs = self.tensor_abs_offset(t);
             let have = self.file_size.saturating_sub(abs);
             if len > have {
-                return Err(Error::OutOfBounds { tensor: t.name.clone(), need: len, have });
+                return Err(Error::OutOfBounds {
+                    tensor: t.name.clone(),
+                    need: len,
+                    have,
+                });
             }
             if t.offset % self.alignment != 0 {
-                warns.push(format!("{}: offset {} not a multiple of alignment {}", t.name, t.offset, self.alignment));
+                warns.push(format!(
+                    "{}: offset {} not a multiple of alignment {}",
+                    t.name, t.offset, self.alignment
+                ));
             }
         }
         Ok(warns)
@@ -460,7 +534,10 @@ impl GgufFile {
             while off < buf.len() {
                 let n = self.file.write_at(&buf[off..], abs + off as u64)?;
                 if n == 0 {
-                    return Err(Error::Io(std::io::Error::new(std::io::ErrorKind::WriteZero, "write_at")));
+                    return Err(Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::WriteZero,
+                        "write_at",
+                    )));
                 }
                 off += n;
             }
@@ -478,7 +555,13 @@ impl GgufFile {
 // --- little helpers -------------------------------------------------------
 
 fn read_exact_or_trunc<R: Read>(r: &mut R, b: &mut [u8]) -> Result<()> {
-    r.read_exact(b).map_err(|e| if e.kind() == std::io::ErrorKind::UnexpectedEof { Error::Truncated } else { Error::Io(e) })
+    r.read_exact(b).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::UnexpectedEof {
+            Error::Truncated
+        } else {
+            Error::Io(e)
+        }
+    })
 }
 fn u32_le<R: Read>(r: &mut R) -> Result<u32> {
     let mut b = [0u8; 4];
@@ -511,10 +594,26 @@ fn read_typed<R: Read>(r: &mut R, t: u32, depth: u32) -> Result<Value> {
         return Err(Error::ArrayNesting(depth));
     }
     Ok(match t {
-        0 => Value::U8({ let mut b = [0u8; 1]; read_exact_or_trunc(r, &mut b)?; b[0] }),
-        1 => Value::I8({ let mut b = [0u8; 1]; read_exact_or_trunc(r, &mut b)?; b[0] as i8 }),
-        2 => Value::U16({ let mut b = [0u8; 2]; read_exact_or_trunc(r, &mut b)?; u16::from_le_bytes(b) }),
-        3 => Value::I16({ let mut b = [0u8; 2]; read_exact_or_trunc(r, &mut b)?; i16::from_le_bytes(b) }),
+        0 => Value::U8({
+            let mut b = [0u8; 1];
+            read_exact_or_trunc(r, &mut b)?;
+            b[0]
+        }),
+        1 => Value::I8({
+            let mut b = [0u8; 1];
+            read_exact_or_trunc(r, &mut b)?;
+            b[0] as i8
+        }),
+        2 => Value::U16({
+            let mut b = [0u8; 2];
+            read_exact_or_trunc(r, &mut b)?;
+            u16::from_le_bytes(b)
+        }),
+        3 => Value::I16({
+            let mut b = [0u8; 2];
+            read_exact_or_trunc(r, &mut b)?;
+            i16::from_le_bytes(b)
+        }),
         4 => Value::U32(u32_le(r)?),
         5 => Value::I32(u32_le(r)? as i32),
         6 => Value::F32(f32::from_bits(u32_le(r)?)),

@@ -13,7 +13,9 @@ use std::process::Command;
 use gguf_mmap::{GgufFile, RepackEdits};
 
 fn fixture_dir() -> PathBuf {
-    PathBuf::from(std::env::var("GGUF_FIXTURE_DIR").unwrap_or_else(|_| "/home/caseydigennaro/models".into()))
+    PathBuf::from(
+        std::env::var("GGUF_FIXTURE_DIR").unwrap_or_else(|_| "/home/caseydigennaro/models".into()),
+    )
 }
 
 #[test]
@@ -34,18 +36,38 @@ fn real_lfm2_repack_remove_one_tensor() {
         .unwrap()
         .clone();
     let victim_sha = gguf_mmap::sha256_hex(&g.read_tensor_bytes(&victim).unwrap());
-    eprintln!("lfm2 repack: removing {} ({} B, sha {}…)", victim.name, victim.byte_len().unwrap(), &victim_sha[..12]);
+    eprintln!(
+        "lfm2 repack: removing {} ({} B, sha {}…)",
+        victim.name,
+        victim.byte_len().unwrap(),
+        &victim_sha[..12]
+    );
 
-    let out_dir = PathBuf::from(if std::path::Path::new("/dev/shm").exists() { "/dev/shm" } else { "/tmp" });
+    let out_dir = PathBuf::from(if std::path::Path::new("/dev/shm").exists() {
+        "/dev/shm"
+    } else {
+        "/tmp"
+    });
     let out = out_dir.join(format!("gguf-mmap-repack-real-{}.gguf", std::process::id()));
     let mut e = RepackEdits::default();
     e.remove_tensors.push(victim.name.clone());
-    e.set_metadata.push(("general.name".into(), gguf_mmap::Value::Str("LFM2-350M-Q4_K_M repacked (test)".into())));
-    e.set_metadata.push(("gguf-mmap.surgery".into(), gguf_mmap::Value::Str(format!("remove:{}:{}", victim.name, victim_sha))));
-    let rep = g.repack(&out, &e).unwrap_or_else(|err| panic!("real repack gate failed: {err}"));
+    e.set_metadata.push((
+        "general.name".into(),
+        gguf_mmap::Value::Str("LFM2-350M-Q4_K_M repacked (test)".into()),
+    ));
+    e.set_metadata.push((
+        "gguf-mmap.surgery".into(),
+        gguf_mmap::Value::Str(format!("remove:{}:{}", victim.name, victim_sha)),
+    ));
+    let rep = g
+        .repack(&out, &e)
+        .unwrap_or_else(|err| panic!("real repack gate failed: {err}"));
     assert!(rep.verified);
     assert_eq!(rep.tensor_count, 147);
-    assert!(rep.file_size < g.file_size(), "removing a tensor must shrink the file");
+    assert!(
+        rep.file_size < g.file_size(),
+        "removing a tensor must shrink the file"
+    );
     assert_eq!(rep.alignment, g.alignment());
     // every kept tensor's report digest must equal the INPUT tensor's fresh digest
     for td in &rep.tensors {
@@ -60,12 +82,22 @@ fn real_lfm2_repack_remove_one_tensor() {
     for idx in [0usize, g2.tensor_count() / 2, g2.tensor_count() - 1] {
         let t = &g2.tensors()[idx];
         let got = gguf_mmap::sha256_hex(&g2.read_tensor_bytes(t).unwrap());
-        assert_eq!(got, rep.tensors[idx].sha256, "report digest mismatch for {}", t.name);
+        assert_eq!(
+            got, rep.tensors[idx].sha256,
+            "report digest mismatch for {}",
+            t.name
+        );
     }
     // whole-file sha: re-hash and compare to the report
     let bytes = fs::read(&out).unwrap();
     assert_eq!(gguf_mmap::sha256_hex(&bytes), rep.output_sha256);
-    println!("REAL-REPACK ok verified={} tensors={} file_size={} sha256={}", rep.verified, rep.tensor_count, rep.file_size, &rep.output_sha256[..16]);
+    println!(
+        "REAL-REPACK ok verified={} tensors={} file_size={} sha256={}",
+        rep.verified,
+        rep.tensor_count,
+        rep.file_size,
+        &rep.output_sha256[..16]
+    );
 
     // llama.cpp load note (measured 2026-12-30): loading THIS remove-repacked
     // file fails with `check_tensor_dims: tensor 'blk.2.attn_k_norm.weight'
@@ -79,7 +111,21 @@ fn real_lfm2_repack_remove_one_tensor() {
             continue;
         }
         let status = Command::new(&cand)
-            .args(["-m", out.to_str().unwrap(), "-p", "hi", "-n", "1", "-c", "64", "--no-log-prefix", "-ngl", "0", "-t", "2"])
+            .args([
+                "-m",
+                out.to_str().unwrap(),
+                "-p",
+                "hi",
+                "-n",
+                "1",
+                "-c",
+                "64",
+                "--no-log-prefix",
+                "-ngl",
+                "0",
+                "-t",
+                "2",
+            ])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status();

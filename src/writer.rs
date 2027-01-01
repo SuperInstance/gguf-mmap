@@ -57,7 +57,12 @@ pub struct GgufSpec {
 
 impl Default for GgufSpec {
     fn default() -> Self {
-        GgufSpec { version: 3, alignment: None, metadata: Vec::new(), tensors: Vec::new() }
+        GgufSpec {
+            version: 3,
+            alignment: None,
+            metadata: Vec::new(),
+            tensors: Vec::new(),
+        }
     }
 }
 
@@ -148,9 +153,16 @@ pub fn write_gguf<P: AsRef<Path>>(path: P, spec: &GgufSpec) -> Result<()> {
         if !seen_names.insert(t.name.clone()) {
             return Err(Error::DuplicateKey(t.name.clone()));
         }
-        let need = t.dtype.byte_len(t.dims.iter().product()).ok_or(Error::DTypeUnknown(t.dtype.code))?;
+        let need = t
+            .dtype
+            .byte_len(t.dims.iter().product())
+            .ok_or(Error::DTypeUnknown(t.dtype.code))?;
         if need != t.data.len() as u64 {
-            return Err(Error::BadTensorData { tensor: t.name.clone(), need, have: t.data.len() as u64 });
+            return Err(Error::BadTensorData {
+                tensor: t.name.clone(),
+                need,
+                have: t.data.len() as u64,
+            });
         }
     }
 
@@ -177,7 +189,16 @@ pub fn write_gguf<P: AsRef<Path>>(path: P, spec: &GgufSpec) -> Result<()> {
         head.extend_from_slice(&off.to_le_bytes());
         offsets.push(off);
         let len = t.data.len() as u64;
-        off = (off + len + alignment - 1) / alignment * alignment;
+        // Keep the manual ceil: `off + len + alignment - 1` overflowing u64 is
+        // part of the existing semantics (debug: panic; release: wrap), whereas
+        // `(off + len).div_ceil(alignment)` never overflows at the `+ alignment
+        // - 1` step. Switching would change behavior at u64 extremes; on the
+        // non-overflow domain the two forms are provably equal (round-2 proof
+        // harness, scratch).
+        #[allow(clippy::manual_div_ceil)]
+        {
+            off = (off + len + alignment - 1) / alignment * alignment;
+        }
     }
     while (head.len() as u64) % alignment != 0 {
         head.push(0);
@@ -195,6 +216,8 @@ pub fn write_gguf<P: AsRef<Path>>(path: P, spec: &GgufSpec) -> Result<()> {
         }
     }
     w.flush()?;
-    w.into_inner().map_err(|e| Error::Io(e.into_error()))?.sync_all()?;
+    w.into_inner()
+        .map_err(|e| Error::Io(e.into_error()))?
+        .sync_all()?;
     Ok(())
 }

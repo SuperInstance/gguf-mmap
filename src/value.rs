@@ -158,43 +158,6 @@ fn write_f64(out: &mut String, v: f64) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn to_json_scalars() {
-        assert_eq!(Value::U8(7).to_json(), "7");
-        assert_eq!(Value::I64(-42).to_json(), "-42");
-        assert_eq!(Value::Bool(true).to_json(), "true");
-        assert_eq!(Value::Bool(false).to_json(), "false");
-        assert_eq!(Value::F32(3.5).to_json(), "3.5");
-        assert_eq!(Value::F64(0.25).to_json(), "0.25");
-        assert_eq!(Value::F64(f64::NAN).to_json(), "null");
-        assert_eq!(Value::F32(f32::INFINITY).to_json(), "null");
-    }
-
-    #[test]
-    fn to_json_strings_escape() {
-        assert_eq!(Value::Str("plain".into()).to_json(), "\"plain\"");
-        assert_eq!(Value::Str("q\"uote".into()).to_json(), "\"q\\\"uote\"");
-        assert_eq!(Value::Str("back\\slash".into()).to_json(), "\"back\\\\slash\"");
-        assert_eq!(Value::Str("tab\there".into()).to_json(), "\"tab\\u0009here\"");
-        assert_eq!(Value::Str("\n".into()).to_json(), "\"\\u000a\"");
-    }
-
-    #[test]
-    fn to_json_arrays_nested() {
-        let v = Value::Array(vec![
-            Value::U32(1),
-            Value::Str("two".into()),
-            Value::Array(vec![Value::Bool(true), Value::I8(-3)]),
-        ]);
-        assert_eq!(v.to_json(), "[1,\"two\",[true,-3]]");
-        assert_eq!(Value::Array(vec![]).to_json(), "[]");
-    }
-}
-
 impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -224,5 +187,48 @@ impl std::fmt::Display for Value {
             Value::I64(v) => write!(f, "{v}"),
             Value::F64(v) => write!(f, "{v}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn to_json_scalars() {
+        assert_eq!(Value::U8(7).to_json(), "7");
+        assert_eq!(Value::I64(-42).to_json(), "-42");
+        assert_eq!(Value::Bool(true).to_json(), "true");
+        assert_eq!(Value::Bool(false).to_json(), "false");
+        assert_eq!(Value::F32(3.5).to_json(), "3.5");
+        assert_eq!(Value::F64(0.25).to_json(), "0.25");
+        assert_eq!(Value::F64(f64::NAN).to_json(), "null");
+        assert_eq!(Value::F32(f32::INFINITY).to_json(), "null");
+    }
+
+    #[test]
+    fn to_json_strings_escape() {
+        assert_eq!(Value::Str("plain".into()).to_json(), "\"plain\"");
+        assert_eq!(Value::Str("q\"uote".into()).to_json(), "\"q\\\"uote\"");
+        assert_eq!(
+            Value::Str("back\\slash".into()).to_json(),
+            "\"back\\\\slash\""
+        );
+        assert_eq!(
+            Value::Str("tab\there".into()).to_json(),
+            "\"tab\\u0009here\""
+        );
+        assert_eq!(Value::Str("\n".into()).to_json(), "\"\\u000a\"");
+    }
+
+    #[test]
+    fn to_json_arrays_nested() {
+        let v = Value::Array(vec![
+            Value::U32(1),
+            Value::Str("two".into()),
+            Value::Array(vec![Value::Bool(true), Value::I8(-3)]),
+        ]);
+        assert_eq!(v.to_json(), "[1,\"two\",[true,-3]]");
+        assert_eq!(Value::Array(vec![]).to_json(), "[]");
     }
 }

@@ -45,7 +45,8 @@ impl MappedRegion {
     }
     /// Virtual address for absolute file offset `off`, if covered.
     pub fn addr_of(&self, off: u64) -> Option<u64> {
-        self.covers(off).then(|| self.start + (off - self.file_offset))
+        self.covers(off)
+            .then(|| self.start + (off - self.file_offset))
     }
 }
 
@@ -98,7 +99,9 @@ fn find_mapped_gguf_any(pid: u32) -> Result<Vec<MappedRegion>> {
 #[cfg(target_os = "linux")]
 fn parse_maps_line(line: &str) -> Option<MappedRegion> {
     // 7f8a0c000000-7f8a0c100000 rw-p 00000000 fd:00 12345   /path/to/model.gguf
-    let mut it = line.splitn(6, char::is_whitespace).filter(|s| !s.is_empty());
+    let mut it = line
+        .splitn(6, char::is_whitespace)
+        .filter(|s| !s.is_empty());
     let range = it.next()?;
     let perms = it.next()?.to_string();
     let file_offset = u64::from_str_radix(it.next()?, 16).ok()?;
@@ -126,7 +129,9 @@ pub fn live_read(pid: u32, addr: u64, len: usize) -> Result<Vec<u8>> {
     let mut buf = vec![0u8; len];
     let mut off = 0usize;
     while off < len {
-        let n = f.read_at(&mut buf[off..], addr + off as u64).map_err(Error::Io)?;
+        let n = f
+            .read_at(&mut buf[off..], addr + off as u64)
+            .map_err(Error::Io)?;
         if n == 0 {
             return Err(Error::Truncated);
         }
@@ -148,9 +153,14 @@ pub fn live_write(pid: u32, addr: u64, bytes: &[u8]) -> Result<()> {
         .map_err(Error::Io)?;
     let mut off = 0usize;
     while off < bytes.len() {
-        let n = f.write_at(&bytes[off..], addr + off as u64).map_err(Error::Io)?;
+        let n = f
+            .write_at(&bytes[off..], addr + off as u64)
+            .map_err(Error::Io)?;
         if n == 0 {
-            return Err(Error::Io(std::io::Error::new(std::io::ErrorKind::WriteZero, "live_write")));
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "live_write",
+            )));
         }
         off += n;
     }
@@ -193,35 +203,51 @@ pub fn live_patch(
     }
     let addr = addr.ok_or(Error::Io(std::io::Error::new(
         std::io::ErrorKind::NotFound,
-        format!("no mapped region covers file offset {abs} ({} bytes)", new_bytes.len()),
+        format!(
+            "no mapped region covers file offset {abs} ({} bytes)",
+            new_bytes.len()
+        ),
     )))?;
-    journal.patch_target(g, t, offset_in_tensor, new_bytes, &format!("proc:{pid}"), |abs2, bytes| {
-        let a = addr + (abs2 - abs);
-        // read-back verification inside the writer keeps the record honest
-        let before = live_read(pid, a, bytes.len())?;
-        let _ = sha256_hex(&before);
-        live_write(pid, a, bytes)?;
-        let after = live_read(pid, a, bytes.len())?;
-        if after != bytes {
-            return Err(Error::PatchVerify {
-                offset: abs2,
-                want: sha256_hex(bytes),
-                got: sha256_hex(&after),
-            });
-        }
-        Ok(())
-    })
+    journal.patch_target(
+        g,
+        t,
+        offset_in_tensor,
+        new_bytes,
+        &format!("proc:{pid}"),
+        |abs2, bytes| {
+            let a = addr + (abs2 - abs);
+            // read-back verification inside the writer keeps the record honest
+            let before = live_read(pid, a, bytes.len())?;
+            let _ = sha256_hex(&before);
+            live_write(pid, a, bytes)?;
+            let after = live_read(pid, a, bytes.len())?;
+            if after != bytes {
+                return Err(Error::PatchVerify {
+                    offset: abs2,
+                    want: sha256_hex(bytes),
+                    got: sha256_hex(&after),
+                });
+            }
+            Ok(())
+        },
+    )
 }
 
 // --- non-Linux stubs --------------------------------------------------------
 
 #[cfg(not(target_os = "linux"))]
 pub fn find_mapped_gguf(_pid: u32) -> Result<Vec<MappedRegion>> {
-    Err(Error::Io(std::io::Error::new(std::io::ErrorKind::Unsupported, "live editing requires Linux /proc")))
+    Err(Error::Io(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "live editing requires Linux /proc",
+    )))
 }
 #[cfg(not(target_os = "linux"))]
 pub fn find_regions_for(_pid: u32, _path: &Path) -> Result<Vec<MappedRegion>> {
-    Err(Error::Io(std::io::Error::new(std::io::ErrorKind::Unsupported, "live editing requires Linux /proc")))
+    Err(Error::Io(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "live editing requires Linux /proc",
+    )))
 }
 #[cfg(not(target_os = "linux"))]
 pub fn live_read(_pid: u32, _addr: u64, _len: usize) -> Result<Vec<u8>> {

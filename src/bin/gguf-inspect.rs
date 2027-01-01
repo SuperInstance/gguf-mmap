@@ -27,7 +27,11 @@ const HELP: &str = "gguf-inspect SUBCOMMAND [args] [options]\n\n  info    FILE [
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version") {
-        println!("gguf-inspect {} (gguf-mmap {})", env!("CARGO_PKG_VERSION"), env!("CARGO_PKG_VERSION"));
+        println!(
+            "gguf-inspect {} (gguf-mmap {})",
+            env!("CARGO_PKG_VERSION"),
+            env!("CARGO_PKG_VERSION")
+        );
         return ExitCode::SUCCESS;
     }
     NO_BANNER.store(args.iter().any(|a| a == "--no-banner"), Ordering::Relaxed);
@@ -62,11 +66,14 @@ fn main() -> ExitCode {
 // --- small arg / json helpers ---------------------------------------------
 
 fn flag(args: &[&str], name: &str) -> bool {
-    args.iter().any(|a| *a == name)
+    args.contains(&name)
 }
 
 fn opt_val<'a>(args: &[&'a str], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| *a == name).and_then(|i| args.get(i + 1)).copied()
+    args.iter()
+        .position(|a| *a == name)
+        .and_then(|i| args.get(i + 1))
+        .copied()
 }
 
 fn positional<'a>(args: &[&'a str]) -> Vec<&'a str> {
@@ -174,7 +181,9 @@ fn histogram(g: &GgufFile) -> Vec<(u32, String, usize, u64)> {
         e.1 += 1;
         e.2 += t.byte_len().unwrap_or(0);
     }
-    m.into_iter().map(|(c, (n, cnt, b))| (c, n, cnt, b)).collect()
+    m.into_iter()
+        .map(|(c, (n, cnt, b))| (c, n, cnt, b))
+        .collect()
 }
 
 // --- info ------------------------------------------------------------------
@@ -197,7 +206,12 @@ fn cmd_info(args: &[&str]) -> Result<u8, String> {
     if flag(args, "--json") {
         let histj: Vec<String> = hist
             .iter()
-            .map(|(c, n, cnt, b)| format!("{{\"dtype\":{},\"code\":{c},\"tensors\":{cnt},\"bytes\":{b}}}", jq(n)))
+            .map(|(c, n, cnt, b)| {
+                format!(
+                    "{{\"dtype\":{},\"code\":{c},\"tensors\":{cnt},\"bytes\":{b}}}",
+                    jq(n)
+                )
+            })
             .collect();
         let body = format!(
             "\"header\":{},\"dtype_histogram\":[{}],\"digest\":{{\"header_sha256\":{},\"partial\":true,\"bytes_hashed\":{hlen}}},\"tensor_data\":{{\"total_bytes\":{total_bytes},\"available_bytes\":{avail}}}",
@@ -261,7 +275,11 @@ fn cmd_meta(args: &[&str]) -> Result<u8, String> {
                 )
             })
             .collect();
-        let body = format!("\"kv_count\":{},\"metadata\":[{}]", kvs.len(), items.join(","));
+        let body = format!(
+            "\"kv_count\":{},\"metadata\":[{}]",
+            kvs.len(),
+            items.join(",")
+        );
         println!("{}", envelope("meta", Some(path), &body, 0));
     } else {
         if !nb() {
@@ -272,11 +290,21 @@ fn cmd_meta(args: &[&str]) -> Result<u8, String> {
             let s = v.to_string();
             let s = if !full && s.chars().count() > 1024 {
                 let n = s.chars().count();
-                format!("{}…(+{} chars, --full)", s.chars().take(1024).collect::<String>(), n - 1024)
+                format!(
+                    "{}…(+{} chars, --full)",
+                    s.chars().take(1024).collect::<String>(),
+                    n - 1024
+                )
             } else {
                 s
             };
-            println!("KV {} type={}({}) {}", k, type_name(v.type_code()), v.type_code(), s);
+            println!(
+                "KV {} type={}({}) {}",
+                k,
+                type_name(v.type_code()),
+                v.type_code(),
+                s
+            );
         }
         println!("RESULT kv_matched={}", kvs.len());
     }
@@ -353,7 +381,11 @@ fn cmd_tensors(args: &[&str]) -> Result<u8, String> {
 
 // --- verify ----------------------------------------------------------------
 
-fn stream_sha(read: impl Fn(u64, usize) -> Result<Vec<u8>, String>, total: u64, chunk: usize) -> Result<String, String> {
+fn stream_sha(
+    read: impl Fn(u64, usize) -> Result<Vec<u8>, String>,
+    total: u64,
+    chunk: usize,
+) -> Result<String, String> {
     let mut h = Sha256::new();
     let mut off = 0u64;
     while off < total {
@@ -368,19 +400,29 @@ fn stream_sha(read: impl Fn(u64, usize) -> Result<Vec<u8>, String>, total: u64, 
 fn cmd_verify(args: &[&str]) -> Result<u8, String> {
     let pos = positional(args);
     if pos.len() != 1 {
-        return Err("usage: gguf-inspect verify FILE [--deep] [--no-digest] [--chunk-mib N] [--json]".into());
+        return Err(
+            "usage: gguf-inspect verify FILE [--deep] [--no-digest] [--chunk-mib N] [--json]"
+                .into(),
+        );
     }
     let path = pos[0];
     let g = GgufFile::open(path).map_err(|e| e.to_string())?;
     let json = flag(args, "--json");
     let deep = flag(args, "--deep");
-    let chunk_mib: u64 = opt_val(args, "--chunk-mib").and_then(|v| v.parse().ok()).unwrap_or(8).max(1);
+    let chunk_mib: u64 = opt_val(args, "--chunk-mib")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8)
+        .max(1);
     let chunk = (chunk_mib << 20) as usize;
     let warnings = g.validate().map_err(|e| e.to_string())?;
     let whole = if flag(args, "--no-digest") {
         None
     } else {
-        Some(stream_sha(|o, n| g.read_bytes(o, n).map_err(|e| e.to_string()), g.file_size(), chunk)?)
+        Some(stream_sha(
+            |o, n| g.read_bytes(o, n).map_err(|e| e.to_string()),
+            g.file_size(),
+            chunk,
+        )?)
     };
     // --deep: per-tensor sha256 manifest, streamed as JSON-lines so Ctrl-C
     // leaves a valid prefix (each line flushed as it completes).
@@ -393,7 +435,11 @@ fn cmd_verify(args: &[&str]) -> Result<u8, String> {
                 tlen,
                 chunk,
             )?;
-            let line = format!("{{\"tensor\":{},\"bytes\":{tlen},\"sha256\":{}}}", jq(&t.name), jq(&digest));
+            let line = format!(
+                "{{\"tensor\":{},\"bytes\":{tlen},\"sha256\":{}}}",
+                jq(&t.name),
+                jq(&digest)
+            );
             if json {
                 deep_items.push(line);
             } else {
@@ -424,13 +470,19 @@ fn cmd_verify(args: &[&str]) -> Result<u8, String> {
             println!("# gguf-inspect v1");
             println!("# cmd=verify path={path}");
         }
-        println!("RESULT validate_ok={} warnings={}", warnings.is_empty(), warnings.len());
+        println!(
+            "RESULT validate_ok={} warnings={}",
+            warnings.is_empty(),
+            warnings.len()
+        );
         for w in &warnings {
             println!("WARN {w}");
         }
         match &whole {
             Some(w) => println!("RESULT whole_file_sha256={w} chunk_mib={chunk_mib}"),
-            None => println!("RESULT whole_file_sha256=skipped chunk_mib={chunk_mib} (--no-digest)"),
+            None => {
+                println!("RESULT whole_file_sha256=skipped chunk_mib={chunk_mib} (--no-digest)")
+            }
         }
         println!("RESULT exit={exit}");
     }
@@ -442,7 +494,10 @@ fn cmd_verify(args: &[&str]) -> Result<u8, String> {
 fn cmd_patch_journal(args: &[&str]) -> Result<u8, String> {
     let pos = positional(args);
     if pos.len() != 1 {
-        return Err("usage: gguf-inspect patch-journal JOURNAL [--file GGUF] [--undo-preview] [--json]".into());
+        return Err(
+            "usage: gguf-inspect patch-journal JOURNAL [--file GGUF] [--undo-preview] [--json]"
+                .into(),
+        );
     }
     let jp = std::path::Path::new(pos[0]);
     if !jp.exists() {
@@ -460,11 +515,15 @@ fn cmd_patch_journal(args: &[&str]) -> Result<u8, String> {
                 b.len(),
                 r.len
             )),
-            Ok(b) if sha256_hex(&b) != r.sha256_before => {
-                backup_issues.push(format!("record {i} ({}): backup sha256 != sha256_before", r.tensor))
-            }
+            Ok(b) if sha256_hex(&b) != r.sha256_before => backup_issues.push(format!(
+                "record {i} ({}): backup sha256 != sha256_before",
+                r.tensor
+            )),
             Ok(_) => {}
-            Err(e) => backup_issues.push(format!("record {i} ({}): backup missing at {} ({e})", r.tensor, r.backup_path)),
+            Err(e) => backup_issues.push(format!(
+                "record {i} ({}): backup missing at {} ({e})",
+                r.tensor, r.backup_path
+            )),
         }
     }
     // interference check against the live file, when given
@@ -499,9 +558,21 @@ fn cmd_patch_journal(args: &[&str]) -> Result<u8, String> {
         let prev = if preview {
             let p: Vec<String> = undo_recs
                 .iter()
-                .map(|r| format!("{{\"tensor\":{},\"file_offset\":{},\"len\":{},\"backup_path\":{}}}", jq(&r.tensor), r.file_offset, r.len, jq(&r.backup_path)))
+                .map(|r| {
+                    format!(
+                        "{{\"tensor\":{},\"file_offset\":{},\"len\":{},\"backup_path\":{}}}",
+                        jq(&r.tensor),
+                        r.file_offset,
+                        r.len,
+                        jq(&r.backup_path)
+                    )
+                })
                 .collect();
-            format!("{{\"would_restore\":{},\"records\":[{}]}}", undo_recs.len(), p.join(","))
+            format!(
+                "{{\"would_restore\":{},\"records\":[{}]}}",
+                undo_recs.len(),
+                p.join(",")
+            )
         } else {
             "null".into()
         };
@@ -536,7 +607,10 @@ fn cmd_patch_journal(args: &[&str]) -> Result<u8, String> {
         if preview {
             println!("RESULT undo_preview would_restore={}", undo_recs.len());
             for r in &undo_recs {
-                println!("UNDO tensor={} offset={} len={} backup={}", r.tensor, r.file_offset, r.len, r.backup_path);
+                println!(
+                    "UNDO tensor={} offset={} len={} backup={}",
+                    r.tensor, r.file_offset, r.len, r.backup_path
+                );
             }
         }
         println!("RESULT exit={exit}");
@@ -552,7 +626,9 @@ fn cmd_live(args: &[&str]) -> Result<u8, String> {
     if pos.len() != 1 {
         return Err("usage: gguf-inspect live FILE --pid N [--json]".into());
     }
-    let pid: u32 = opt_val(args, "--pid").and_then(|v| v.parse().ok()).ok_or("--pid N required")?;
+    let pid: u32 = opt_val(args, "--pid")
+        .and_then(|v| v.parse().ok())
+        .ok_or("--pid N required")?;
     let path = std::path::Path::new(pos[0]);
     let g = GgufFile::open(path).map_err(|e| e.to_string())?;
     let regions = gguf_mmap::proc::find_regions_for(pid, path).map_err(|e| e.to_string())?;
@@ -564,7 +640,15 @@ fn cmd_live(args: &[&str]) -> Result<u8, String> {
     if flag(args, "--json") {
         let rj: Vec<String> = regions
             .iter()
-            .map(|r| format!("{{\"start\":{},\"end\":{},\"perms\":{},\"file_offset\":{}}}", r.start, r.end, jq(&r.perms), r.file_offset))
+            .map(|r| {
+                format!(
+                    "{{\"start\":{},\"end\":{},\"perms\":{},\"file_offset\":{}}}",
+                    r.start,
+                    r.end,
+                    jq(&r.perms),
+                    r.file_offset
+                )
+            })
             .collect();
         let tj: Vec<String> = sample
             .iter()
@@ -573,24 +657,45 @@ fn cmd_live(args: &[&str]) -> Result<u8, String> {
                     "{{\"tensor\":{},\"abs\":{},\"addr\":{}}}",
                     jq(&t.name),
                     g.tensor_abs_offset(t),
-                    addr_of(t).map(|a| a.to_string()).unwrap_or_else(|| "null".into())
+                    addr_of(t)
+                        .map(|a| a.to_string())
+                        .unwrap_or_else(|| "null".into())
                 )
             })
             .collect();
-        let body = format!("\"live\":{{\"pid\":{pid},\"regions\":[{}],\"tensor_addrs\":[{}]}}", rj.join(","), tj.join(","));
+        let body = format!(
+            "\"live\":{{\"pid\":{pid},\"regions\":[{}],\"tensor_addrs\":[{}]}}",
+            rj.join(","),
+            tj.join(",")
+        );
         println!("{}", envelope("live", Some(pos[0]), &body, 0));
     } else {
         if !nb() {
             println!("# gguf-inspect v1");
-            println!("# cmd=live path={} pid={pid} regions={}", pos[0], regions.len());
+            println!(
+                "# cmd=live path={} pid={pid} regions={}",
+                pos[0],
+                regions.len()
+            );
         }
         for r in &regions {
-            println!("REGION {:#x}-{:#x} {} file_offset={}", r.start, r.end, r.perms, r.file_offset);
+            println!(
+                "REGION {:#x}-{:#x} {} file_offset={}",
+                r.start, r.end, r.perms, r.file_offset
+            );
         }
         for t in &sample {
             match addr_of(t) {
-                Some(a) => println!("RESULT tensor={} abs={} addr={a:#x}", t.name, g.tensor_abs_offset(t)),
-                None => println!("RESULT tensor={} abs={} addr=unmapped", t.name, g.tensor_abs_offset(t)),
+                Some(a) => println!(
+                    "RESULT tensor={} abs={} addr={a:#x}",
+                    t.name,
+                    g.tensor_abs_offset(t)
+                ),
+                None => println!(
+                    "RESULT tensor={} abs={} addr=unmapped",
+                    t.name,
+                    g.tensor_abs_offset(t)
+                ),
             }
         }
     }

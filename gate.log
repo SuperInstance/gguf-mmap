@@ -1,0 +1,219 @@
+ROOTGATE gguf-mmap msrv=1.74.0 feat=none src=/home/proart/tmp/ci-repair-gguf-mmap/candidate
+--- prereg sidecars
+--- prereg md hashes
+=== stable_test
+   Compiling gguf-mmap v0.3.1 (/home/proart/tmp/rootgate/gguf-mmap)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.57s
+     Running unittests src/lib.rs (target/debug/deps/gguf_mmap-d8825a4f68607e05)
+
+running 7 tests
+test dtype::tests::sizes_match_compiled_ggml ... ok
+test dtype::tests::unknown_codes ... ok
+test value::tests::to_json_arrays_nested ... ok
+test value::tests::to_json_scalars ... ok
+test value::tests::to_json_strings_escape ... ok
+test sha256::tests::incremental_equals_oneshot ... ok
+test sha256::tests::known_vectors ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/bin/gguf-demo.rs (target/debug/deps/gguf_demo-9cd6a1c6c49bb3f3)
+
+running 4 tests
+test tests::hex_decode ... ok
+test tests::patch_undo_roundtrip ... ok
+test tests::script_full_cycle_synthetic ... ok
+test tests::undo_refuses_outside_tamper_and_tamper_test_detects ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src/bin/gguf-inspect.rs (target/debug/deps/gguf_inspect-cc431395d8ca2c0b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/gguf-repack.rs (target/debug/deps/gguf_repack-9fb5f9b9f477663e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fixtures.rs (target/debug/deps/fixtures-c97fd43e58d9f065)
+
+running 4 tests
+test real_dory2_bf16 ... ok
+test real_qwen3_coder_q4km_bigfile ... ok
+test real_lfm2_q4km ... ok
+test real_qwen3_small_bf16 ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/golden.rs (target/debug/deps/golden-b02400659d2257f6)
+
+running 7 tests
+test journal_record_roundtrip ... ok
+test error_cases ... ok
+test read_bytes_bounded ... ok
+test parse_golden ... ok
+test patch_journal_undo_verify ... ok
+test patch_verify_detects_outside_edit ... ok
+test f16_conversions_exhaustive ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/inspect.rs (target/debug/deps/inspect-9b9e4de89d0b3f80)
+
+running 5 tests
+test corpus_counts_and_clean_validation ... ok
+test corpus_meta_smoke ... ok
+test usage_and_error_exits ... ok
+test journal_audit_and_undo_preview ... ok
+test synthetic_nvfp4_info_tensors_verify ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/repack.rs (target/debug/deps/repack-7a08f365e58745c8)
+
+running 10 tests
+test writer_input_validation ... ok
+test dtype_consts_and_path_accessor ... ok
+test metadata_update_and_contradiction ... ok
+test repack_remove_tensor ... ok
+test report_json_shape ... ok
+test rename_and_conflicts ... ok
+test alignment_odd_tensor_padded ... ok
+test repack_replace_tensor_data ... ok
+test fixture_round_trip ... ok
+test no_banner_byte_equality ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/repack_real.rs (target/debug/deps/repack_real-906f9173f2f43f71)
+
+running 1 test
+test real_lfm2_repack_remove_one_tensor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gguf_mmap
+
+running 2 tests
+test src/lib.rs - (line 20) - compile ... ok
+test src/lib.rs - (line 37) - compile ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+stable_test_EXIT=0
+=== msrv_test
+warning: unused manifest key: package.autolib
+   Compiling gguf-mmap v0.3.1 (/home/proart/tmp/rootgate/gguf-mmap)
+    Finished test [unoptimized + debuginfo] target(s) in 7.02s
+     Running unittests src/lib.rs (target/debug/deps/gguf_mmap-be1298248173ad92)
+
+running 7 tests
+test dtype::tests::sizes_match_compiled_ggml ... ok
+test dtype::tests::unknown_codes ... ok
+test value::tests::to_json_scalars ... ok
+test sha256::tests::incremental_equals_oneshot ... ok
+test value::tests::to_json_strings_escape ... ok
+test value::tests::to_json_arrays_nested ... ok
+test sha256::tests::known_vectors ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/bin/gguf-demo.rs (target/debug/deps/gguf_demo-80df99106dc604ce)
+
+running 4 tests
+test tests::hex_decode ... ok
+test tests::patch_undo_roundtrip ... ok
+test tests::undo_refuses_outside_tamper_and_tamper_test_detects ... ok
+test tests::script_full_cycle_synthetic ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src/bin/gguf-inspect.rs (target/debug/deps/gguf_inspect-bc9e14ee1a3be80b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/gguf-repack.rs (target/debug/deps/gguf_repack-2aa1a004866cc04e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fixtures.rs (target/debug/deps/fixtures-49754aa022b7dc56)
+
+running 4 tests
+test real_lfm2_q4km ... ok
+test real_dory2_bf16 ... ok
+test real_qwen3_small_bf16 ... ok
+test real_qwen3_coder_q4km_bigfile ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/golden.rs (target/debug/deps/golden-5c0cedd331eb0418)
+
+running 7 tests
+test journal_record_roundtrip ... ok
+test parse_golden ... ok
+test read_bytes_bounded ... ok
+test patch_journal_undo_verify ... ok
+test error_cases ... ok
+test patch_verify_detects_outside_edit ... ok
+test f16_conversions_exhaustive ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/inspect.rs (target/debug/deps/inspect-9584565519051c84)
+
+running 5 tests
+test corpus_counts_and_clean_validation ... ok
+test corpus_meta_smoke ... ok
+test usage_and_error_exits ... ok
+test journal_audit_and_undo_preview ... ok
+test synthetic_nvfp4_info_tensors_verify ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/repack.rs (target/debug/deps/repack-cd5a8053992e119d)
+
+running 10 tests
+test writer_input_validation ... ok
+test dtype_consts_and_path_accessor ... ok
+test metadata_update_and_contradiction ... ok
+test rename_and_conflicts ... ok
+test repack_remove_tensor ... ok
+test report_json_shape ... ok
+test fixture_round_trip ... ok
+test alignment_odd_tensor_padded ... ok
+test repack_replace_tensor_data ... ok
+test no_banner_byte_equality ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/repack_real.rs (target/debug/deps/repack_real-a61e4abc422b21f5)
+
+running 1 test
+test real_lfm2_repack_remove_one_tensor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gguf_mmap
+
+running 2 tests
+test src/lib.rs - (line 20) - compile ... ok
+test src/lib.rs - (line 37) - compile ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+msrv_test_EXIT=0
+=== clippy1101
+    Checking gguf-mmap v0.3.1 (/home/proart/tmp/rootgate/gguf-mmap)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.82s
+clippy1101_EXIT=0
+=== fmt
+fmt_EXIT=0
+SUMMARY gguf-mmap feat=none stable=0 msrv=0 clippy=0 fmt=0 prereg=0

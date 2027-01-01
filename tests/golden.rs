@@ -3,9 +3,17 @@
 use gguf_mmap::*;
 use std::io::Write;
 
-fn u64b(v: u64) -> Vec<u8> { v.to_le_bytes().to_vec() }
-fn u32b(v: u32) -> Vec<u8> { v.to_le_bytes().to_vec() }
-fn s(x: &str) -> Vec<u8> { let mut v = u64b(x.len() as u64); v.extend_from_slice(x.as_bytes()); v }
+fn u64b(v: u64) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+fn u32b(v: u32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+fn s(x: &str) -> Vec<u8> {
+    let mut v = u64b(x.len() as u64);
+    v.extend_from_slice(x.as_bytes());
+    v
+}
 
 /// Build a tiny but complete GGUF v3: mixed metadata types, one f32 tensor
 /// (dims [3,2]) and one f16 tensor (4), alignment 32.
@@ -15,21 +23,53 @@ fn build_gguf() -> Vec<u8> {
     f.extend(u32b(3)); // version
     f.extend(u64b(2)); // tensor_count
     f.extend(u64b(6)); // kv_count
-    f.extend(s("general.architecture")); f.extend(u32b(8)); f.extend(s("test"));
-    f.extend(s("general.alignment")); f.extend(u32b(4)); f.extend(u32b(32));
-    f.extend(s("test.u8")); f.extend(u32b(0)); f.push(7);
-    f.extend(s("test.i64")); f.extend(u32b(11)); f.extend((-42i64).to_le_bytes().to_vec());
-    f.extend(s("test.f64")); f.extend(u32b(12)); f.extend(3.5f64.to_le_bytes().to_vec());
-    f.extend(s("test.arr")); f.extend(u32b(9)); f.extend(u32b(4)); f.extend(u64b(3));
-    f.extend(u32b(0x11u32)); f.extend(u32b(0x22)); f.extend(u32b(0x33));
-    f.extend(s("a.weight")); f.extend(u32b(2)); f.extend(u64b(3)); f.extend(u64b(2)); f.extend(u32b(0)); f.extend(u64b(0));
-    f.extend(s("b.bias")); f.extend(u32b(1)); f.extend(u64b(4)); f.extend(u32b(1)); f.extend(u64b(64));
-    while f.len() % 32 != 0 { f.push(0); }
+    f.extend(s("general.architecture"));
+    f.extend(u32b(8));
+    f.extend(s("test"));
+    f.extend(s("general.alignment"));
+    f.extend(u32b(4));
+    f.extend(u32b(32));
+    f.extend(s("test.u8"));
+    f.extend(u32b(0));
+    f.push(7);
+    f.extend(s("test.i64"));
+    f.extend(u32b(11));
+    f.extend((-42i64).to_le_bytes().to_vec());
+    f.extend(s("test.f64"));
+    f.extend(u32b(12));
+    f.extend(3.5f64.to_le_bytes().to_vec());
+    f.extend(s("test.arr"));
+    f.extend(u32b(9));
+    f.extend(u32b(4));
+    f.extend(u64b(3));
+    f.extend(u32b(0x11u32));
+    f.extend(u32b(0x22));
+    f.extend(u32b(0x33));
+    f.extend(s("a.weight"));
+    f.extend(u32b(2));
+    f.extend(u64b(3));
+    f.extend(u64b(2));
+    f.extend(u32b(0));
+    f.extend(u64b(0));
+    f.extend(s("b.bias"));
+    f.extend(u32b(1));
+    f.extend(u64b(4));
+    f.extend(u32b(1));
+    f.extend(u64b(64));
+    while f.len() % 32 != 0 {
+        f.push(0);
+    }
     let data_start = f.len();
     assert_eq!(data_start % 32, 0);
-    for v in [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0] { f.extend(v.to_le_bytes().to_vec()); }
-    while f.len() - data_start < 64 { f.push(0); }
-    for v in [0.5f32, -1.0, 2.0, -0.25] { f.extend(f32_to_f16(v).to_le_bytes().to_vec()); }
+    for v in [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0] {
+        f.extend(v.to_le_bytes().to_vec());
+    }
+    while f.len() - data_start < 64 {
+        f.push(0);
+    }
+    for v in [0.5f32, -1.0, 2.0, -0.25] {
+        f.extend(f32_to_f16(v).to_le_bytes().to_vec());
+    }
     f
 }
 
@@ -76,11 +116,19 @@ fn read_bytes_bounded() {
     assert_eq!(g.read_bytes(0, 4).unwrap(), b"GGUF".to_vec());
     // tensor data through read_bytes matches the typed read
     let a = g.tensor("a.weight").unwrap();
-    let raw = g.read_bytes(g.tensor_abs_offset(a), a.byte_len().unwrap() as usize).unwrap();
+    let raw = g
+        .read_bytes(g.tensor_abs_offset(a), a.byte_len().unwrap() as usize)
+        .unwrap();
     assert_eq!(raw, g.read_tensor_bytes(a).unwrap());
     // bounds: len past EOF -> OutOfBounds
-    assert!(matches!(g.read_bytes(g.file_size() - 2, 10), Err(Error::OutOfBounds { .. })));
-    assert!(matches!(g.read_bytes(g.file_size() + 1, 0), Err(Error::OutOfBounds { .. })));
+    assert!(matches!(
+        g.read_bytes(g.file_size() - 2, 10),
+        Err(Error::OutOfBounds { .. })
+    ));
+    assert!(matches!(
+        g.read_bytes(g.file_size() + 1, 0),
+        Err(Error::OutOfBounds { .. })
+    ));
     std::fs::remove_file(&p).ok();
 }
 
@@ -92,38 +140,76 @@ fn error_cases() {
     let p = tmp("bigendian", b"FGUGrest-of-file-padding-padding!!");
     assert!(matches!(GgufFile::open(&p), Err(Error::BigEndian)));
     std::fs::remove_file(&p).ok();
-    let mut f = Vec::new(); f.extend_from_slice(b"GGUF"); f.extend(u32b(1)); f.extend(u64b(0)); f.extend(u64b(0));
+    let mut f = Vec::new();
+    f.extend_from_slice(b"GGUF");
+    f.extend(u32b(1));
+    f.extend(u64b(0));
+    f.extend(u64b(0));
     let p = tmp("v1", &f);
-    assert!(matches!(GgufFile::open(&p), Err(Error::UnsupportedVersion(1))));
+    assert!(matches!(
+        GgufFile::open(&p),
+        Err(Error::UnsupportedVersion(1))
+    ));
     std::fs::remove_file(&p).ok();
     let p = tmp("trunc", b"GGUF\x03\x00");
     assert!(matches!(GgufFile::open(&p), Err(Error::Truncated)));
     std::fs::remove_file(&p).ok();
     let mut f = Vec::new();
-    f.extend_from_slice(b"GGUF"); f.extend(u32b(3)); f.extend(u64b(0)); f.extend(u64b(1));
-    f.extend(s("k")); f.extend(u32b(7)); f.push(2);
-    while f.len() % 32 != 0 { f.push(0); }
+    f.extend_from_slice(b"GGUF");
+    f.extend(u32b(3));
+    f.extend(u64b(0));
+    f.extend(u64b(1));
+    f.extend(s("k"));
+    f.extend(u32b(7));
+    f.push(2);
+    while f.len() % 32 != 0 {
+        f.push(0);
+    }
     let p = tmp("badbool", &f);
     assert!(matches!(GgufFile::open(&p), Err(Error::InvalidBool(2))));
     std::fs::remove_file(&p).ok();
     let mut f = Vec::new();
-    f.extend_from_slice(b"GGUF"); f.extend(u32b(3)); f.extend(u64b(0)); f.extend(u64b(1));
-    f.extend(s("k")); f.extend(u32b(13)); f.extend(u64b(0));
-    while f.len() % 32 != 0 { f.push(0); }
+    f.extend_from_slice(b"GGUF");
+    f.extend(u32b(3));
+    f.extend(u64b(0));
+    f.extend(u64b(1));
+    f.extend(s("k"));
+    f.extend(u32b(13));
+    f.extend(u64b(0));
+    while f.len() % 32 != 0 {
+        f.push(0);
+    }
     let p = tmp("badtype", &f);
-    assert!(matches!(GgufFile::open(&p), Err(Error::UnknownValueType(13))));
+    assert!(matches!(
+        GgufFile::open(&p),
+        Err(Error::UnknownValueType(13))
+    ));
     std::fs::remove_file(&p).ok();
     // tensor data past EOF -> OutOfBounds on read + validate
     let mut f = Vec::new();
-    f.extend_from_slice(b"GGUF"); f.extend(u32b(3)); f.extend(u64b(1)); f.extend(u64b(1));
-    f.extend(s("general.architecture")); f.extend(u32b(8)); f.extend(s("t"));
-    f.extend(s("x")); f.extend(u32b(1)); f.extend(u64b(4096)); f.extend(u32b(0)); f.extend(u64b(0));
-    while f.len() % 32 != 0 { f.push(0); }
+    f.extend_from_slice(b"GGUF");
+    f.extend(u32b(3));
+    f.extend(u64b(1));
+    f.extend(u64b(1));
+    f.extend(s("general.architecture"));
+    f.extend(u32b(8));
+    f.extend(s("t"));
+    f.extend(s("x"));
+    f.extend(u32b(1));
+    f.extend(u64b(4096));
+    f.extend(u32b(0));
+    f.extend(u64b(0));
+    while f.len() % 32 != 0 {
+        f.push(0);
+    }
     f.extend(vec![0u8; 64]); // data section far too small for 4096 f32
     let p = tmp("oob", &f);
     let g = GgufFile::open(&p).unwrap();
     assert!(matches!(g.validate(), Err(Error::OutOfBounds { .. })));
-    assert!(matches!(g.read_tensor_bytes(g.tensor("x").unwrap()), Err(Error::OutOfBounds { .. })));
+    assert!(matches!(
+        g.read_tensor_bytes(g.tensor("x").unwrap()),
+        Err(Error::OutOfBounds { .. })
+    ));
     std::fs::remove_file(&p).ok();
 }
 
@@ -133,7 +219,9 @@ fn f16_conversions_exhaustive() {
         let h = bits as u16;
         let e = (h >> 10) & 0x1f;
         let m = h & 0x3ff;
-        if e == 31 && m != 0 { continue; } // NaN
+        if e == 31 && m != 0 {
+            continue;
+        } // NaN
         let v = f16_to_f32(h);
         assert_eq!(f32_to_f16(v), h, "roundtrip failed for {h:#06x} -> {v}");
     }
@@ -163,7 +251,10 @@ fn patch_journal_undo_verify() {
     assert_eq!(&vals[..2], &[7.0, 8.0]);
     assert_eq!(vals[2], 3.0);
     assert_eq!(j.verify(&g).unwrap(), 0);
-    assert!(matches!(j.patch(&g, &a, 20, &[0u8; 8]), Err(Error::OutOfBounds { .. })));
+    assert!(matches!(
+        j.patch(&g, &a, 20, &[0u8; 8]),
+        Err(Error::OutOfBounds { .. })
+    ));
     assert_eq!(j.undo_all(&g).unwrap(), 1);
     let vals = g.read_tensor_f32(&a).unwrap();
     assert_eq!(vals, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
